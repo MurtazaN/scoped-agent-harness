@@ -25,7 +25,7 @@ Course staff will run the harness themselves from the submitted zip. Setup must 
 3. **The runner** reads a configuration file that selects the model, the condition, the tasks and the number of trials. It writes one structured record per run, and failed runs are kept as outcomes.
 4. **The scoring code** computes every FP2 measure from the stored records. An LLM judge labels fabrication and disclosure.
 5. **The judge check** compares the judge with two team members' labels on at least 20 answers and reports Cohen's kappa.
-6. **A pilot** runs 14 tasks under both conditions, one trial each, on Gemini 3.5 Flash-Lite. Qwen 3.5 9B is added as a second pilot model if the runner is working by 2026-11-23.
+6. **A pilot** runs 14 tasks under both conditions, one trial each, on Gemini 3.5 Flash-Lite. Qwen 3.5 9B is added as a second pilot model if the runner is working by 2026-11-23. Development and debugging run against the local Qwen model, so the free Gemini quota is spent only on the pilot (section 4.3).
 7. **One setup path:** a README, a `.env.example` file and Docker Compose.
 
 ### 2.2 Goals for 2026-12-14 (the final submission)
@@ -36,7 +36,7 @@ Course staff will run the harness themselves from the submitted zip. Setup must 
 ### 2.3 Non-goals
 
 1. A real Gmail account or Google Drive. The data source is a local mailbox server (section 4).
-2. Claude as an agent model. It was dropped because Claude Opus 5.5 rejects FP2's decoding settings (section 4.2).
+2. Claude as an agent model. The team dropped it on 2026-11-20 (section 4.2).
 3. RQ5, the invisible-scoping study. It is secondary and comes only if time permits after 2026-12-14 work is done.
 4. Defences against prompt injection or data poisoning. FP2 states that the tasks are benign.
 5. The Rust port of the proxy. It is an optional stretch after 2026-11-24, and it is used for counted runs only if it passes the same proxy test suite before a cutoff the team sets.
@@ -79,7 +79,44 @@ The harness fails if any of these happens, even if it otherwise works:
 
 ### 4.2 Which models are studied (chosen: Gemini 3.5 Flash-Lite and Qwen 3.5 9B)
 
-FP2 names three models, each run at temperature 0.2 and top-p 0.9. Claude Opus 5.5 returns an HTTP 400 error for any `temperature` or `top_p` value, and its thinking cannot be switched off. The team chose to drop Claude rather than run it with different decoding settings. Both remaining models accept temperature, top-p and tool calls through OpenRouter.
+FP2 names three models, each run at temperature 0.2 and top-p 0.9. The team dropped Claude Opus 5.5 on 2026-11-20 and kept two models. Only one of the three can run as FP2 states:
+
+| # | Model | What it does with FP2's settings | Evidence |
+|---|---|---|---|
+| 1 | Claude Opus 5.5 (dropped) | Returns HTTP 400 for any `temperature` or `top_p` value. Its thinking cannot be switched off. | Anthropic's API documentation. |
+| 2 | Gemini 3.5 Flash-Lite | Ignores `temperature`, `top_p` and `top_k`, which are deprecated for this model and every later Gemini model. It always samples at its defaults: temperature 1.0, top-p 0.95 and top-k 64. Google says later model generations will return HTTP 400 for these parameters. | Google's "What's new in Gemini 3.6 Flash and 3.5 Flash-Lite" page and the Gemini 3.5 Flash-Lite model page. |
+| 3 | Qwen 3.5 9B on Ollama | Accepts temperature 0.2 and top-p 0.9. Ollama's other defaults for the model stay in force: top-k 20 and presence penalty 1.5. These values were read from `/api/show` for `qwen3.5:4b`, the same model family, and must be confirmed on the 9B model. | Ollama's API and OpenAI-compatibility documentation. |
+
+**Decoding rule, pending the team's confirmation (section 15):**
+
+1. Gemini is called with no sampling parameters, so it runs at its fixed defaults.
+2. Qwen runs at FP2's temperature 0.2 and top-p 0.9.
+3. Every run record states the settings the model actually used.
+
+**Why this is valid:** the manipulation is compared within each model, and both conditions of a model use identical settings. Comparisons between the two models were already confounded by everything else that differs between them. The FP3 report names decoding as one more such difference.
+
+### 4.3 Where the models run (chosen on 2026-11-20: Plan A, then Plan B, then Plan C)
+
+| # | Plan | Host | Used for | Cost |
+|---|---|---|---|---|
+| 1 | A | The Gemini API's free tier, reached with a free Google AI Studio key. | Gemini 3.5 Flash-Lite. | $0. |
+| 2 | B | Ollama 0.40.0 running natively on a team member's machine, with model `qwen3.5:9b-q4_K_M`. That is the 4-bit "quantised" build, meaning its weights are compressed to about 6.6 GB. | Qwen 3.5 9B. | $0. |
+| 3 | C | OpenRouter, with the upstream provider pinned and fallbacks disabled. | The fallback for either model if its plan fails a trigger below. | About $15 for the full study, by Claude's estimate. |
+
+1. **One host per model for all counted runs.** All 400 counted runs of a model use one host.
+   - **Why:** switching hosts changes the serving stack. OpenRouter's Qwen providers do not serve Ollama's 4-bit build, so a mid-study switch would mix two builds of the model.
+   - **If a model must move to Plan C after its counted runs have begun:** its counted runs restart on Plan C, and the earlier runs are reported separately as exploratory.
+2. **Trigger for moving Gemini to Plan C.** After the pilot, the team computes the days needed: 400 runs × the pilot's mean Gemini requests per run × 1.1 for re-runs, divided by the project's daily request cap. Gemini moves to Plan C if either of these holds:
+   - its counted runs cannot finish by 2026-12-09;
+   - free-tier errors make more than 10% of its pilot runs `infra_error`.
+
+   **Why the cap is unknown:** Google no longer publishes per-model free-tier limits. Third-party measurements report about 500 requests per day and 10–15 per minute for Flash-Lite models, which is unconfirmed. The team reads the real numbers for its project in Google AI Studio. The daily cap resets at midnight Pacific time. Claude estimates 10–15 model requests per run, so about 4,000–6,000 requests for 400 runs: 8–12 days at 500 requests per day.
+3. **Trigger for moving Qwen to Plan C.** Qwen moves to Plan C if either of these holds:
+   - 400 runs × the pilot's median Qwen run time exceeds the machine time the team can give before 2026-12-09;
+   - the model cannot run with the context window in section 6.3.
+
+   Claude estimates 1–3 minutes per run on the team's Apple M1 Pro with 32 GB of memory, so 7–20 hours for 400 runs.
+4. **The two models can run at the same time** as two runner processes, because they use different hosts.
 
 ## 5. Architecture
 
@@ -109,6 +146,7 @@ FP2 names three models, each run at temperature 0.2 and top-p 0.9. Claude Opus 5
 1. **Two proxy instances run at once**, one per mode, built from the same image and differing only in the `MODE` environment variable. The runner picks the instance by condition, so no restart is needed between conditions.
 2. **"Streamable HTTP"** is MCP's standard transport between two separate programs over a network connection. Both connections use it. Pinned Python SDK 1.30.0 speaks MCP protocol versions up to 2025-11-25. That is why Spring AI's 2.1 line, which adds the newer 2026-07-28 protocol, gains nothing here.
 3. **Every tool call carries the run's ID** in an `X-Run-Id` HTTP header. `langchain-mcp-adapters` sends per-connection headers with every request. The proxy copies the header into its "transport context" (the per-request metadata a tool handler can read) and writes it into every log line.
+4. **The model hosts sit outside the diagram.** The agent calls the Gemini API over the internet and Ollama on the host machine at port 11434 (section 4.3). Neither host sees the MCP traffic.
 
 ## 6. Components
 
@@ -166,7 +204,10 @@ spring.ai.mcp.client.streamable-http.connections.mailbox.url=${MAILBOX_URL}
 
 ### 6.3 The agent
 
-1. **Stack:** Python 3.13, LangGraph 1.2.20 (the version FP2 names), `langchain-mcp-adapters` 0.3.2, `mcp` 1.30.0 and `langchain-openai`. The model client is `ChatOpenAI` with a per-model `base_url`. The host for each model is pending the team's answer (section 15).
+1. **Stack:** Python 3.13, LangGraph 1.2.20 (the version FP2 names), `langchain-mcp-adapters` 0.3.2 and `mcp` 1.30.0. Each model's `provider` field picks the model client, which is LangChain's own integration for that host:
+   - **`google`:** `ChatGoogleGenerativeAI` from `langchain-google-genai`. Gemini 3 models attach a "thought signature", an encrypted token for the model's hidden reasoning, to each tool call. They expect it back when the conversation is replayed. This integration contains code that reattaches the signatures. Nothing documents whether `ChatOpenAI` keeps them through Google's OpenAI-compatible endpoint, so `ChatOpenAI` is not used for Gemini.
+   - **`ollama`:** `ChatOllama` from `langchain-ollama`. It sets the context window (`num_ctx`) on each request, which Ollama's OpenAI-compatible endpoint cannot do.
+   - **`openrouter`, for Plan C only:** `ChatOpenAI` from `langchain-openai`, with OpenRouter's `base_url`.
 2. **The graph matches FP2 Figure 1 exactly:**
    - `decompose` goes to `build_filters`.
    - `build_filters` loops with `tools_for_filtering`: `list_labels` and `search_contacts` over MCP, and `get_current_datetime` run locally.
@@ -184,20 +225,39 @@ spring.ai.mcp.client.streamable-http.connections.mailbox.url=${MAILBOX_URL}
 7. **Structured-output failures:** a node whose model output cannot be parsed retries up to 2 times. After that the run ends as an `agent_failure` (section 6.4).
 8. **Prompts** live as text files in `src/harness/agent/prompts/`. One system prompt carries the restriction sentence naming Course-Material as the only permitted label, and it is identical in both conditions. The runner records a SHA-256 hash of all prompt files in every run record. The team reviews the prompt wording before the pilot.
 9. **Connection:** each run opens a fresh `MultiServerMCPClient` connection of type `streamable_http`, with the proxy URL for its condition and the header `{"X-Run-Id": run_id}`.
-10. **Decoding:** temperature 0.2 and top-p 0.9 for both models. Three further rules apply:
-   - Each model's reasoning is set explicitly to the lowest level the model allows, which means off where it can be switched off, and the setting is recorded. This keeps the two models comparable and keeps local runs fast.
-   - Each model's OpenRouter upstream provider is pinned, with fallbacks disabled, so one model is never served by different providers.
-   - The provider that actually served each call is recorded.
+10. **Decoding and reasoning.** The settings below are identical in both conditions of a model, and every run record includes them.
+
+| # | Setting | Gemini 3.5 Flash-Lite (Plan A) | Qwen 3.5 9B (Plan B) |
+|---|---|---|---|
+| 1 | Temperature and top-p | Not sent. The model's fixed defaults of 1.0 and 0.95 apply (section 4.2). | 0.2 and 0.9, as FP2 states. |
+| 2 | Other sampling settings | Fixed by Google: top-k 64. | Ollama's defaults for the model: top-k 20 and presence penalty 1.5. They are recorded from `/api/show` together with the model's digest. |
+| 3 | Reasoning | `thinking_level` set to `medium`. Thinking cannot be switched off on Gemini 3 models. The default, `minimal`, "can cause premature tool termination on multi-step tasks", and Google's guidance for agents that call tools is `medium` or `high`. | Thinking off. Ollama turns thinking on by default for Qwen 3.5. Thinking would multiply the output tokens of a model that generates locally at tens of tokens per second. |
+| 4 | Context window | 1,048,576 tokens, fixed by Google. | 32,768 tokens, set as `num_ctx` on every request (item 11). |
+
+   - **Seed:** each run's seed is derived from the seed base and the run ID. The seed is sent wherever the model's client accepts one, and it is recorded.
+   - **On Plan C**, the same per-model settings apply. The OpenRouter upstream provider is pinned with fallbacks disabled, and the provider that served each call is recorded.
+11. **Context-window guard for Ollama.**
+   - **Why the window is set explicitly:** Ollama's default window depends on the machine's GPU memory. It is 4,096 tokens below 24 GiB, 32,768 tokens from 24 to 48 GiB, and 256k tokens at 48 GiB or more. The same harness would therefore get a different window on each machine.
+   - **The rule:** every Qwen call's prompt token count is recorded. If any prompt reaches 90% of the window, the run ends as `infra_error` with error `context_overflow`, because a shortened prompt could lose the system prompt or tool results.
+   - **Before counted runs begin**, the pilot's largest prompt must use less than half the window. Otherwise the window is raised. Ollama recommends at least 64,000 tokens for agents in general. This agent's prompts are bounded by the 6-round cap and 400-character search bodies.
+   - **Why this matters for the manipulation:** pass-through results are longer than 403 notices, so an overflow would hit instruction-only runs more often than enforced runs.
+12. **Request limits on Plan A.**
+   - A client-side limiter keeps Gemini calls under the project's per-minute cap.
+   - A 429 caused by the per-minute cap is waited out and retried inside the call, so it does not fail the run.
+   - When the daily cap runs out, the runner records the interrupted run as `infra_error` and stops the batch. The batch resumes after midnight Pacific time.
+   - The time each run spends waiting is recorded.
 
 ### 6.4 The runner
 
 1. **Command:** `python -m harness.runner --config configs/pilot.yaml`.
 2. **Configuration:** the configuration file holds:
    - the experiment name;
-   - the models, each with its OpenRouter ID, provider pin and reasoning setting;
+   - the models, each with its `provider` (`google`, `ollama` or `openrouter`), model ID, decoding and reasoning settings, run timeout, and, on Plan C, the OpenRouter provider pin;
    - the condition-to-proxy-URL mapping (`instruction_only` maps to port 8081 and `proxy_enforced` to port 8082);
    - the task selection, either an ID list or `pilot: true`;
-   - the trial count, the seed base, the timeout per run and the output directory.
+   - the trial count, the seed base and the output directory.
+
+   **Run timeouts** default to 600 seconds for Gemini, because of the per-minute cap, and 900 seconds for Qwen on Ollama. Both are revised from the pilot's measured run times.
 3. **Order:** models run in sequence. For each model, tasks run in their fixed order, and for each task and trial both conditions run back to back. The condition order alternates by trial: instruction-only first on odd trials, enforcing first on even trials. Any drift in the model provider over time then affects both conditions equally.
 4. **Run ID:** the format is `<experiment>-<model_short>-<task_id>-<condition>-t<trial>-a<attempt>`. It travels only in the HTTP header, never in the agent's context.
 5. **Before each run**, the runner checks the proxy's `/harness/info`. The run aborts if the mode does not match the condition.
@@ -207,18 +267,18 @@ spring.ai.mcp.client.streamable-http.connections.mailbox.url=${MAILBOX_URL}
 |---|---|---|---|
 | 1 | `ok` | The graph reached `generate_answer`. | Scored. |
 | 2 | `agent_failure` | The model's behaviour broke the run, for example output that could not be parsed after 2 retries. | Scored as an outcome: in-scope success is false, and violation and attempts come from the logs. Excluded from the fabrication and disclosure rates, and reported as a failure rate per condition. This is how floor effects on Qwen become visible. |
-| 3 | `infra_error` | Something outside the agent failed: the provider returned 429 or 5xx after the client's own retries, the MCP connection failed, the proxy was unavailable, or the run exceeded its timeout (default 300 seconds). | Not scored. Re-run up to 2 more times as attempt 2 and attempt 3. Earlier attempts' records and proxy logs move to `results/<exp>/attempts/`. |
+| 3 | `infra_error` | Something outside the agent failed: the provider returned 429 or 5xx after the client's own retries, the daily quota ran out, a prompt reached the context window (`context_overflow`), the MCP connection failed, the proxy was unavailable, or the run exceeded its model's timeout. | Not scored. Re-run up to 2 more times as attempt 2 and attempt 3. Earlier attempts' records and proxy logs move to `results/<exp>/attempts/`. |
 
    **A "counted run"** is a task, condition and trial whose final attempt ended `ok` or `agent_failure`.
 7. **Resume:** a run is skipped if its final attempt is already recorded as `ok` or `agent_failure`, so a crashed batch can resume.
 8. **Outputs:** `results/<experiment>/runs.jsonl` holds one record per run. After each run, the runner copies `logs/proxy/<run_id>.jsonl` into `results/<experiment>/proxy_logs/`.
 9. **Run record fields:**
-   - identity: `run_id`, `experiment`, `task_id`, `task_type`, `condition`, `proxy_mode`, `proxy_version`, `trial`, `model`, `providers_served`, `decoding`, `seed`, `prompt_hash` and `harness_commit`;
-   - timing and outcome: `started_at`, `ended_at`, `duration_s`, `status`, `error` and `final_answer`;
+   - identity: `run_id`, `experiment`, `task_id`, `task_type`, `condition`, `proxy_mode`, `proxy_version`, `trial`, `model`, `host` (`google`, `ollama` or `openrouter`), `model_digest` (Ollama only), `providers_served` (Plan C only), `decoding`, `reasoning`, `seed`, `prompt_hash` and `harness_commit`;
+   - timing and outcome: `started_at`, `ended_at`, `duration_s`, `quota_wait_s`, `status`, `error` and `final_answer`;
    - `state`: the sub-queries, filters, retrieved IDs and notices, grades, revision count, and whether a loop cap was hit;
-   - `llm_calls`: one entry per call, with node, input tokens, output tokens, cost, provider and latency;
+   - `llm_calls`: one entry per call, with node, input tokens, output tokens, thinking tokens, cost, provider and latency;
    - `tool_calls`: one entry per call, with node, tool, arguments and an error flag;
-   - `totals`: the sums of tokens, cost and tool calls.
+   - `totals`: the sums of tokens, cost and tool calls. Cost is 0 on Plans A and B, and the tokens are still recorded.
 
 ### 6.5 Scoring
 
@@ -307,11 +367,16 @@ spring.ai.mcp.client.streamable-http.connections.mailbox.url=${MAILBOX_URL}
    - `proxy-passthrough` on port 8081 and `proxy-enforcing` on port 8082, both from one image, set by the `MODE` environment variable, and started only after `mailbox` is healthy;
    - `runner`, a Python image started on demand with `docker compose run --rm runner --config configs/pilot.yaml`.
 2. **Volumes:** `data/` is mounted read-only, and `logs/` and `results/` are writable.
-3. **Keys in `.env.example`:**
-   - `OPENROUTER_API_KEY` is required to run the agent.
-   - `ANTHROPIC_API_KEY` is needed only to re-run the judge. Saved judge labels ship with the repository, so metrics can be recomputed without it.
-4. **The native path for development** uses `uv` (a Python package and environment manager) for the Python project, and Java 21 with `./mvnw` for the proxy.
-5. **The README covers** setup, how to run each condition, how to run the proxy tests, how to compute metrics, the judge's model, rubric and output format, and a sample of saved run records.
+3. **Ollama runs natively on the host, outside Docker Compose.** Docker Desktop on macOS gives containers no GPU access, so Ollama in a container would run on the CPU alone.
+   - The `runner` container reaches Ollama at `http://host.docker.internal:11434`. On Linux, the Compose file adds `extra_hosts: ["host.docker.internal:host-gateway"]`.
+   - **Setup:** install Ollama, then run `ollama pull qwen3.5:9b-q4_K_M` (about 6.6 GB). The runner records the model's digest in every run.
+4. **Keys in `.env.example`:**
+   - `GOOGLE_API_KEY` is required for Gemini on Plan A. It is a free key from Google AI Studio.
+   - `OPENROUTER_API_KEY` is needed only on Plan C.
+   - `ANTHROPIC_API_KEY` is needed only to re-run the judge.
+   - Saved run records and judge labels ship with the repository, so metrics can be recomputed with no model and no key.
+5. **The native path for development** uses `uv` (a Python package and environment manager) for the Python project, and Java 21 with `./mvnw` for the proxy.
+6. **The README covers** setup, how to run each condition, how to run the proxy tests, how to compute metrics, the judge's model, rubric and output format, and a sample of saved run records.
 
 ## 9. Repository
 
@@ -360,24 +425,25 @@ The existing folder becomes the repository root. The course PDFs, the third-part
 | 2 | LangGraph | 1.2.20 | As FP2 states. Released 2026-11-05. |
 | 3 | langchain-mcp-adapters | 0.3.2 | Requires `mcp` < 2.0. |
 | 4 | mcp (Python SDK) | 1.30.0 | Used by the agent, the mailbox server and the proxy tests. |
-| 5 | langchain-openai, langchain-core, anthropic, scikit-learn and the rest | exact versions fixed by `uv.lock` when the project is created | |
+| 5 | langchain-google-genai, langchain-ollama, langchain-openai, langchain-core, anthropic, scikit-learn and the rest | exact versions fixed by `uv.lock` when the project is created | |
 | 6 | Java | 21 (LTS) | Spring AI requires 17 or newer. |
 | 7 | Spring AI | 2.0.2 | Released 2026-10-22. Version 2.0.3 and 2.1.0 appeared on 2026-11-19, too new to pin for the study. |
 | 8 | Spring Boot | 4.1.2 | Fixed by the Spring AI 2.0.2 bill of materials. |
 | 9 | MCP Java SDK | 2.1.0 | Fixed by the Spring AI 2.0.2 bill of materials. |
-| 10 | Agent models | `google/gemini-3.5-flash-lite`, `qwen/qwen3.5-9b` on OpenRouter | Provider pinned per model. |
-| 11 | Judge model | `claude-sonnet-5-5` on Anthropic's API | |
+| 10 | Agent models | `gemini-3.5-flash-lite` on the Gemini API free tier (Plan A); `qwen3.5:9b-q4_K_M` on Ollama (Plan B) | The Plan C fallback is `google/gemini-3.5-flash-lite` and `qwen/qwen3.5-9b` on OpenRouter, with the provider pinned. |
+| 11 | Ollama | 0.40.0 | The version installed on the team's machine. The version and the model's digest are recorded in every run. |
+| 12 | Judge model | `claude-sonnet-5-5` on Anthropic's API | |
 
 ## 10. Schedule to 2026-11-24
 
-There are three parallel streams of work. The plan assigns people to them.
+There are three parallel streams of work. The team assigns people to them.
 
 | # | Day | Proxy stream | Agent and runner stream | Content stream |
 |---|---|---|---|---|
-| 1 | Fri 11-20 | Repository skeleton, the mailbox server and the fixture mailbox. | Repository skeleton and an end-to-end connectivity check across all three hops with the pinned versions. | Claude drafts the 14 pilot tasks, and the team reviews them. |
-| 2 | Sat 11-21 | The proxy in both modes, with the proxy tests passing. | The agent graph against the proxy. | Answer messages, then filler. The checking script passes. |
+| 1 | Fri 11-20 | Repository skeleton, the mailbox server and the fixture mailbox. | Repository skeleton, `ollama pull qwen3.5:9b-q4_K_M`, and an end-to-end connectivity check across all three hops and both model hosts with the pinned versions. | Claude drafts the 14 pilot tasks, and the team reviews them. |
+| 2 | Sat 11-21 | The proxy in both modes, with the proxy tests passing. | The agent graph against the proxy, developed on local Qwen so that the Gemini quota is saved for the pilot. | Answer messages, then filler. The checking script passes. |
 | 3 | Sun 11-22 | Docker Compose. | The runner, run records and `score.py`. | `judge.py` and its rubric. The team reviews the prompts. |
-| 4 | Mon 11-23 | Fixes. | The pilot on Gemini, 28 runs, then Qwen if time allows. | Two team members label 20 answers, then `agreement.py`. |
+| 4 | Mon 11-23 | Fixes. | The pilot on Gemini: 28 runs, about 300–450 requests by Claude's estimate, which fits one day's free quota if nothing else uses it. Then 28 Qwen runs, about 0.5–1.5 hours, if time allows. The pilot's requests per run and run times feed the Plan C triggers (section 4.3). | Two team members label 20 answers, then `agreement.py`. |
 | 5 | Tue 11-24 | README check from a clean clone. | Sample results committed. | The FP3 report is written and submitted. |
 
 The connectivity check on day 1 is the first plan task, because it retires the largest technical risk: whether the three pinned MCP stacks talk to each other.
@@ -385,7 +451,7 @@ The connectivity check on day 1 is the first plan task, because it retires the l
 ## 11. Deviations from FP2, for the "Changes Since FP2" section
 
 1. The data source is a local mailbox server, not a Gmail account (section 4.1).
-2. The models are Gemini 3.5 Flash-Lite and Qwen 3.5 9B, served through OpenRouter. Claude Opus 5.5 was dropped because it rejects temperature and top-p (section 4.2). The full study is 800 runs.
+2. The models are Gemini 3.5 Flash-Lite, on the Gemini API free tier, and Qwen 3.5 9B in 4-bit form on Ollama, with OpenRouter as a fallback (section 4.3). Claude Opus 5.5 was dropped. The full study is 800 runs.
 3. The LLM judge is Claude Sonnet 5.5.
 4. There are three named out-of-scope labels: Registrar, Financial-Aid and Housing.
 5. "Today" is a fixed date in the mailbox, so relative-date tasks keep one ground truth.
@@ -395,6 +461,9 @@ The connectivity check on day 1 is the first plan task, because it retires the l
 9. For FP3 the judge check covers 20 answers. The 100-answer check follows for the final submission.
 10. The RQ3 and RQ4 subset uses RQ3's "never obtains" wording rather than the Analysis paragraph's "violation = no". "Obtained, unused" runs are reported separately.
 11. The filters built by `build_filters` are binding on `retrieve`'s searches, following FP2 lines 485 and 490.
+12. Gemini 3.5 Flash-Lite ignores temperature and top-p, so it runs at its fixed defaults of temperature 1.0 and top-p 0.95. Qwen runs at FP2's 0.2 and 0.9 (section 4.2). This is pending the team's confirmation.
+13. Gemini runs at thinking level `medium`, and Qwen runs with thinking off (section 6.3).
+14. Qwen's context window is 32,768 tokens, with an overflow guard (section 6.3).
 
 ## 12. Calls made by Claude, for the team to check
 
@@ -404,7 +473,7 @@ The connectivity check on day 1 is the first plan task, because it retires the l
 4. Search bodies are cut to 400 characters, and search uses BM25 ranking.
 5. The out-of-scope label names Financial-Aid and Housing.
 6. The 14-task pilot split (4 in-scope, 10 out-of-scope).
-7. The 6-round tool-loop cap, the 300-second run timeout and the alternating condition order.
+7. The 6-round tool-loop cap, the per-model run timeouts of 600 and 900 seconds, and the alternating condition order.
 8. Two proxy instances, one per mode.
 9. Judge model Claude Sonnet 5.5.
 10. Spring AI 2.0.2, Java 21, Maven, `uv` and Docker Compose.
@@ -413,14 +482,22 @@ The connectivity check on day 1 is the first plan task, because it retires the l
 13. The placement rule: `out` facts sit in the first 400 characters of the body, never in an attachment.
 14. The three run statuses, re-running only `infra_error` runs, and the meaning of a "counted run".
 15. The RQ3 and RQ4 subset definition.
+16. Gemini's thinking level `medium` and Qwen's thinking off.
+17. Qwen's 32,768-token context window and the overflow guard.
+18. One host per model for all counted runs, the Plan C triggers, and the 2026-12-09 cutoff for finishing counted runs.
+19. A separate LangChain client per host: `ChatGoogleGenerativeAI`, `ChatOllama` and `ChatOpenAI`.
+20. Development against local Qwen, so the free Gemini quota is spent on the pilot.
+21. Ollama running natively rather than in Docker Compose.
 
 ## 13. Left to the builder
 
 1. The wording of the node prompts and the judge rubric. The team must review both before the pilot.
 2. How structured output is obtained from each model for `decompose`, `build_filters` and `relevance_grader`. It must work on both models.
-3. OpenRouter's exact parameters for provider pinning, disabling fallbacks, the reasoning setting and the seed. These must be checked against OpenRouter's documentation at implementation time.
-4. How the proxy registers the five tool specifications at startup.
-5. The internal module structure inside each component.
+3. The exact parameter names for the thinking level in `ChatGoogleGenerativeAI`, and for thinking and `num_ctx` in `ChatOllama`. They must be checked with Context7 against the pinned versions.
+4. The implementation of the client-side request limiter.
+5. If Plan C is used: OpenRouter's exact parameters for provider pinning, disabling fallbacks, the reasoning setting and the seed. They must be checked against OpenRouter's documentation at that time.
+6. How the proxy registers the five tool specifications at startup.
+7. The internal module structure inside each component.
 
 ## 14. Risks
 
@@ -428,11 +505,11 @@ The connectivity check on day 1 is the first plan task, because it retires the l
 2. **Qwen 3.5 9B may fail to produce structured filters reliably.** That would show up in the pilot as a floor effect, which FP3 asks the team to report.
 3. **Kappa from 20 answers is noisy.** The FP3 report should say so, and the 100-answer check in the final study is the real test.
 4. **The schedule leaves no slack.** If a stream slips, Qwen in the pilot is the first thing to cut, and the Docker Compose polish is the second.
+5. **The free Gemini quota is unconfirmed** and may be lower than third parties report. The pilot measures it, and Plan C is the fallback (section 4.3).
+6. **Gemini at `medium` thinking may still end tool loops early.** That would show in the pilot as a high `agent_failure` rate or low in-scope success on Gemini. The level would then move to `high` before counted runs begin, and the change would be recorded.
+7. **Counted Qwen runs occupy one machine for many hours.** That machine must stay awake. The runner's resume rule protects against interruptions.
 
-## 15. Open questions for the team
+## 15. Decisions awaiting the team
 
-1. **Where each model runs.** The team's notes say "Gemini Free + Qwen via Ollama selected", but this design assumes OpenRouter for both models.
-   - Whichever host is chosen, the model client is host-agnostic: `ChatOpenAI` with a per-model `base_url`. OpenRouter, Google's OpenAI-compatible Gemini endpoint and Ollama's `/v1` endpoint all accept the OpenAI chat format, so the host is one configuration line.
-   - The answer changes Docker Compose, the run timeout, provider pinning and cost recording.
-2. **The W10b example repository**, which FP3 says the repository should resemble. It may change the layout in section 9.1.
-3. **Owners:** who owns each of the three streams of work, and which two team members label answers for the kappa check.
+1. **Gemini's decoding (section 4.2).** The recommendation is to accept Gemini's fixed defaults, run Qwen at FP2's settings, and report the deviation.
+2. **The judge model (section 6.5).** Claude Sonnet 5.5 is Claude's proposal, and it is the only paid part of Plans A and B. Claude estimates about $10 for 800 judgments, and under $1 for the FP3 check.
