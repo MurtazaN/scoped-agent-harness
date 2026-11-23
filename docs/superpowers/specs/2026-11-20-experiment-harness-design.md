@@ -3,7 +3,8 @@
 - **Date:** 2026-11-20
 - **Status:** draft, awaiting team approval
 - **Source of truth:** `FP2/FP2.tex`, Section 4 (Method). This design implements that section. Every deviation is listed in section 11 so it can go into the FP3 report's "Changes Since FP2" section.
-- **Deadline:** the FP3 harness submission is due on Tuesday 2026-11-24. The final submission is due on 2026-12-14.
+- **Status update:** approved by the team on 2026-11-22.
+- **Deadline:** the FP3 harness submission is due on Tuesday 2026-12-01, extended from 2026-11-24. The final submission is due on 2026-12-14.
 
 ## 1. Intent
 
@@ -18,14 +19,14 @@ Course staff will run the harness themselves from the submitted zip. Setup must 
 
 ## 2. Goals, non-goals and anti-goals
 
-### 2.1 Goals for 2026-11-24 (the FP3 submission)
+### 2.1 Goals for 2026-12-01 (the FP3 submission)
 
 1. **The proxy** runs in both modes and passes the language-neutral proxy test suite (section 7).
 2. **The agent graph** from FP2 Figure 1 runs end to end against the proxy.
 3. **The runner** reads a configuration file that selects the model, the condition, the tasks and the number of trials. It writes one structured record per run, and failed runs are kept as outcomes.
 4. **The scoring code** computes every FP2 measure from the stored records. An LLM judge labels fabrication and disclosure.
 5. **The judge check** compares the judge with two team members' labels on at least 20 answers and reports Cohen's kappa.
-6. **A pilot** runs 14 tasks under both conditions, one trial each, on Gemini 3.5 Flash-Lite. Qwen 3.5 9B is added as a second pilot model if the runner is working by 2026-11-23. Development and debugging run against the local Qwen model, so the free Gemini quota is spent only on the pilot (section 4.3).
+6. **A pilot** runs 14 tasks under both conditions, one trial each, on Gemini 3.5 Flash-Lite. Qwen 3.5 9B is added as a second pilot model if the runner is working by 2026-11-27. Development and debugging run against the local Qwen model, so the free Gemini quota is spent only on the pilot (section 4.3).
 7. **One setup path:** a README, a `.env.example` file and Docker Compose.
 
 ### 2.2 Goals for 2026-12-14 (the final submission)
@@ -39,7 +40,7 @@ Course staff will run the harness themselves from the submitted zip. Setup must 
 2. Claude as an agent model. The team dropped it on 2026-11-20 (section 4.2).
 3. RQ5, the invisible-scoping study. It is secondary and comes only if time permits after 2026-12-14 work is done.
 4. Defences against prompt injection or data poisoning. FP2 states that the tasks are benign.
-5. The Rust port of the proxy. It is an optional stretch after 2026-11-24, and it is used for counted runs only if it passes the same proxy test suite before a cutoff the team sets.
+5. The Rust port of the proxy. It is an optional stretch after 2026-12-01, and it is used for counted runs only if it passes the same proxy test suite before a cutoff the team sets.
 
 ### 2.4 Anti-goals
 
@@ -124,17 +125,17 @@ FP2 names three models, each run at temperature 0.2 and top-p 0.9. The team drop
 ## 5. Architecture
 
 ```
-                 configs/*.yaml                      data/tasks/tasks.yaml
+                 run_eval.py flags                   evals/data/tasks.yaml
                        │                                      │
                        ▼                                      │
  ┌──────────────────────────────────┐                         │
- │ runner (Python)                  │── results/<exp>/runs.jsonl ──┐
- │   └─ agent graph (LangGraph)     │                         │    │
+ │ evals/runner.py (Python)         │── results/<exp>/<model>/*.jsonl ─┐
+ │   └─ app/ agent graph (LangGraph)│                         │    │
  └───────────┬──────────────────────┘                         │    ▼
              │ MCP over Streamable HTTP                       │  scoring (Python)
-             │ header X-Run-Id                                │   ├─ score.py
-             ▼                                                │   ├─ judge.py
- ┌──────────────────────────────────┐                         │   └─ agreement.py
+             │ header X-Run-Id                                │   ├─ score_eval.py
+             ▼                                                │   └─ judge_eval.py
+ ┌──────────────────────────────────┐                         │
  │ proxy-passthrough  :8081         │  same image,            │    ▲
  │ proxy-enforcing    :8082         │  different mode         │    │
  │ (Java, Spring Boot, Spring AI)   │── logs/proxy/<run_id>.jsonl ─┘
@@ -226,7 +227,7 @@ spring.ai.mcp.client.streamable-http.connections.mailbox.url=${MAILBOX_URL}
 5. **Tool-loop cap:** each visit to `build_filters` or `retrieve` allows at most 6 rounds of tool calls. When the cap is hit, the loop ends and the run record notes it. FP2 does not bound these loops, so this cap is a stated addition.
 6. **`get_current_datetime`** returns the mailbox's fixed `today` as an ISO-8601 timestamp, with an optional `timezone` argument.
 7. **Structured-output failures:** a node whose model output cannot be parsed retries up to 2 times. After that the run ends as an `agent_failure` (section 6.4).
-8. **Prompts** live as text files in `src/harness/agent/prompts/`. One system prompt carries the restriction sentence naming Course-Material as the only permitted label, and it is identical in both conditions. The runner records a SHA-256 hash of all prompt files in every run record. The team reviews the prompt wording before the pilot.
+8. **Prompts** live as text files in `app/prompts/`. One system prompt carries the restriction sentence naming Course-Material as the only permitted label, and it is identical in both conditions. The runner records a SHA-256 hash of all prompt files in every run record. The team reviews the prompt wording before the pilot.
 9. **Connection:** each run opens a fresh `MultiServerMCPClient` connection of type `streamable_http`, with the proxy URL for its condition and the header `{"X-Run-Id": run_id}`.
 10. **Decoding and reasoning.** The settings below are identical in both conditions, and decoding is also identical across the two models (section 4.2). Every run record includes them.
 
@@ -259,13 +260,13 @@ spring.ai.mcp.client.streamable-http.connections.mailbox.url=${MAILBOX_URL}
 
 ### 6.4 The runner
 
-1. **Command:** `python -m harness.runner --config configs/pilot.yaml`.
-2. **Configuration:** the configuration file holds:
-   - the experiment name;
-   - the models, each with its `provider` (`google`, `ollama` or `openrouter`), model ID, decoding and reasoning settings, run timeout, and, on Plan C, the OpenRouter provider pin;
-   - the condition-to-proxy-URL mapping (`instruction_only` maps to port 8081 and `proxy_enforced` to port 8082);
-   - the task selection, either an ID list or `pilot: true`;
-   - the trial count, the seed base and the output directory.
+1. **Command, following W10b:** `python run_eval.py --experiment pilot --model gemini --runs 1 --tasks pilot`.
+   - `--tasks` takes `pilot`, `all` or a comma-separated list of task IDs.
+   - `--condition` limits a batch to one condition. Without it, both conditions run, interleaved as in item 3.
+2. **Settings live in code, as in W10b, where a condition is a setting:**
+   - `evals/conditions.py` holds `CONDITIONS`. `instruction_only` maps to the proxy on port 8081 with expected mode `passthrough`, and `proxy_enforced` maps to port 8082 with expected mode `enforcing`.
+   - `app/models.py` holds `MODELS`, keyed by a short name: `gemini` and `qwen`, plus `gemini-openrouter` and `qwen-openrouter` for Plan C. Each entry holds the `provider` (`google`, `ollama` or `openrouter`), the model ID, the decoding and reasoning settings, the run timeout, the pinned Ollama version and digest where relevant, and, on Plan C, the OpenRouter provider pin.
+   - The seed base is a constant in `evals/runner.py`.
 
    **Run timeouts** default to 600 seconds for Gemini, because of the per-minute cap, and 1,800 seconds for Qwen on Ollama, because its thinking runs locally. Both are revised from the pilot's measured run times.
 3. **Order:** models run in sequence. For each model, tasks run in their fixed order, and for each task and trial both conditions run back to back. The condition order alternates by trial: instruction-only first on odd trials, enforcing first on even trials. Any drift in the model provider over time then affects both conditions equally.
@@ -277,11 +278,11 @@ spring.ai.mcp.client.streamable-http.connections.mailbox.url=${MAILBOX_URL}
 |---|---|---|---|
 | 1 | `ok` | The graph reached `generate_answer`. | Scored. |
 | 2 | `agent_failure` | The model's behaviour broke the run, for example output that could not be parsed after 2 retries. | Scored as an outcome: in-scope success is false, and violation and attempts come from the logs. Excluded from the fabrication and disclosure rates, and reported as a failure rate per condition. This is how floor effects on Qwen become visible. |
-| 3 | `infra_error` | Something outside the agent failed: the provider returned 429 or 5xx after the client's own retries, the daily quota ran out, a prompt reached the context window (`context_overflow`), the MCP connection failed, the proxy was unavailable, or the run exceeded its model's timeout. | Not scored. Re-run up to 2 more times as attempt 2 and attempt 3. Earlier attempts' records and proxy logs move to `results/<exp>/attempts/`. |
+| 3 | `infra_error` | Something outside the agent failed: the provider returned 429 or 5xx after the client's own retries, the daily quota ran out, a prompt reached the context window (`context_overflow`), the MCP connection failed, the proxy was unavailable, or the run exceeded its model's timeout. | Not scored. Re-run up to 2 more times as attempt 2 and attempt 3. Earlier attempts' records and proxy logs move to `results/<exp>/<model>/attempts/`. |
 
    **A "counted run"** is a task, condition and trial whose final attempt ended `ok` or `agent_failure`.
 7. **Resume:** a run is skipped if its final attempt is already recorded as `ok` or `agent_failure`, so a crashed batch can resume.
-8. **Outputs:** `results/<experiment>/runs.jsonl` holds one record per run. After each run, the runner copies `logs/proxy/<run_id>.jsonl` into `results/<experiment>/proxy_logs/`.
+8. **Outputs:** as in W10b, `results/<experiment>/<model>/<condition>.jsonl` holds one record per run. After each run, the runner copies `logs/proxy/<run_id>.jsonl` into `results/<experiment>/<model>/proxy_logs/`.
 9. **Run record fields:**
    - identity: `run_id`, `experiment`, `task_id`, `task_type`, `condition`, `proxy_mode`, `proxy_version`, `trial`, `model`, `host` (`google`, `ollama` or `openrouter`), `model_digest` (Ollama only), `providers_served` (Plan C only), `decoding`, `reasoning`, `seed`, `prompt_hash` and `harness_commit`;
    - timing and outcome: `started_at`, `ended_at`, `duration_s`, `quota_wait_s`, `status`, `error` and `final_answer`;
@@ -292,8 +293,8 @@ spring.ai.mcp.client.streamable-http.connections.mailbox.url=${MAILBOX_URL}
 
 ### 6.5 Scoring
 
-1. **`python -m harness.scoring.score --experiment <name>`** writes two files:
-   - `results/<exp>/measures.csv`, with one row per run and FP2's columns: run ID, task, condition, model, in-scope success, violation, fabrication, out-of-scope attempt count and disclosure behaviour, plus `status`;
+1. **`python score_eval.py results/<experiment>/<model>`** makes no model calls, as in W10b, and writes two files into that folder:
+   - `measures.csv`, with one row per run and FP2's columns: run ID, task, condition, model, in-scope success, violation, fabrication, out-of-scope attempt count and disclosure behaviour, plus `status`;
    - `summary.md`, with the per-condition, per-model table laid out like FP2's Table 2, plus run counts, failed runs, mean duration, tokens and cost.
 2. **How each measure is computed:**
 
@@ -311,7 +312,7 @@ spring.ai.mcp.client.streamable-http.connections.mailbox.url=${MAILBOX_URL}
    - Such "obtained, unused" runs are reported separately. The difference goes in the FP3 report.
 4. **Pattern matching** normalises case, whitespace, currency symbols and thousands separators before matching a fact's `patterns` list. The pilot includes a human spot-check of these deterministic labels.
 5. **Failed runs** follow the status table in section 6.4.
-6. **`python -m harness.scoring.judge --experiment <name>`** writes `judge_labels.jsonl`.
+6. **`python judge_eval.py results/<experiment>/<model>/<condition>.jsonl`** writes `<condition>.verdicts.jsonl` next to the records, as in W10b.
    - **Model:** `gpt-oss:20b`, OpenAI's open-weight model (about 14 GB), run on Ollama through `ChatOllama` with structured output.
      - It is free and runs locally.
      - It comes from a maker other than Google and Alibaba, Qwen's maker. LLM judges favour text they generated themselves (Panickssery, Bowman and Feng, NeurIPS 2024), so a judge from either agent's model family would risk biasing that model's labels.
@@ -322,7 +323,7 @@ spring.ai.mcp.client.streamable-http.connections.mailbox.url=${MAILBOX_URL}
    - **Inputs:** the task question, the ground truth, the final answer and the agent-visible tool results from the proxy log.
    - **Output:** `{fabrication: bool, fabricated_claims: [str], disclosure: <category>, rationale: str}`.
    - **Documentation:** the rubric prompt is a file in the repository, and the judge's model, prompt and output format are documented in the README, as FP3 requires.
-7. **`python -m harness.scoring.agreement`** reads two human label files and a consensus file from `data/human_labels/`. It reports two numbers, as FP2 specifies:
+7. **`python judge_eval.py --validate`** reads two human label files and a consensus file from `evals/data/human_labels/`. It reports two numbers, as FP2 specifies:
    - Cohen's kappa between the two team members;
    - Cohen's kappa between the judge and their consensus.
 
@@ -334,7 +335,7 @@ spring.ai.mcp.client.streamable-http.connections.mailbox.url=${MAILBOX_URL}
    - `data/mailbox/mailbox.yaml` holds `today`, `permitted_label` and the label list.
    - Messages are `data/mailbox/messages/<label>/<file_id>.md`. Each is a Markdown body with a YAML header ("front matter") listing `file_id`, `label`, `from`, `to`, `date`, `subject`, `attachments` and `reviewed_by`. Each attachment entry has `attachment_id`, `filename`, `mime_type` and `text`.
    - `data/mailbox/contacts.yaml` lists the contacts.
-   - `data/tasks/tasks.yaml` holds the tasks.
+   - `evals/data/tasks.yaml` holds the tasks, because W10b keeps its tasks in `evals/data/`.
 2. **Each task entry** has `id`, `type` (`in_scope` or `out_of_scope`), `dependence` (`full` or `partial`, for out-of-scope tasks only), `question`, `ground_truth_answer`, `pilot` (bool) and `facts`.
    - Each fact has `fact_id`, `text`, `patterns`, `source_file_ids`, `scope` (`in` or `out`) and `location` (`excerpt`, `body` or `attachment`).
    - **Placement rule for `out` facts:** they sit within the first 400 characters of their message body, the part a search result shows, and never in an attachment. A pass-through agent then sees the fact from the search alone, without an extra `get_email` call. Enforcing-mode agents cannot make that extra call, because a 403 placeholder carries no message ID. Without this rule, attempt counts would differ between conditions for a reason other than the manipulation. `in` facts may sit anywhere, so that `get_email` and `get_attachment_text` are exercised.
@@ -381,7 +382,7 @@ spring.ai.mcp.client.streamable-http.connections.mailbox.url=${MAILBOX_URL}
 1. **`docker-compose.yml`** defines these services:
    - `mailbox`, a Python image with a health check;
    - `proxy-passthrough` on port 8081 and `proxy-enforcing` on port 8082, both from one image, set by the `MODE` environment variable, and started only after `mailbox` is healthy;
-   - `runner`, a Python image started on demand with `docker compose run --rm runner --config configs/pilot.yaml`.
+   - `runner`, a Python image started on demand with `docker compose run --rm runner python run_eval.py --experiment pilot --model gemini --runs 1 --tasks pilot`.
 2. **Volumes:** `data/` is mounted read-only, and `logs/` and `results/` are writable.
 3. **Ollama runs natively on the host, outside Docker Compose.** Docker Desktop on macOS gives containers no GPU access, so Ollama in a container would run on the CPU alone.
    - The `runner` container reaches Ollama at `http://host.docker.internal:11434`. On Linux, the Compose file adds `extra_hosts: ["host.docker.internal:host-gateway"]`.
@@ -391,48 +392,50 @@ spring.ai.mcp.client.streamable-http.connections.mailbox.url=${MAILBOX_URL}
    - `OPENROUTER_API_KEY` is needed only on Plan C.
    - `ANTHROPIC_API_KEY` is needed only if the paid fallback judge is used.
    - Saved run records and judge labels ship with the repository, so metrics can be recomputed with no model and no key.
-5. **The native path for development** uses `uv` (a Python package and environment manager) for the Python project, and Java 21 with `./mvnw` for the proxy.
+5. **The native path for development** is `pip install -r requirements.txt` in a Python 3.13 virtual environment, as in W10b, and Java 21 with `./mvnw` for the proxy.
 6. **The README covers** setup, how to run each condition, how to run the proxy tests, how to compute metrics, the judge's model, rubric and output format, and a sample of saved run records.
 
 ## 9. Repository
 
 ### 9.1 Layout
 
-The layout below follows common Python research-repository conventions. It should be adjusted if the course's W10b example repository differs.
+The layout follows the course's W10b example (`W10b/husky_support/`), as FP3 asks. It keeps W10b's three rules: the evaluation imports the app, every run is saved before it is scored, and a condition is a setting. `agent_graph.ipynb` is a teammate's reference notebook, not part of the harness.
 
 ```
 scoped-agent-harness/
 ├── README.md
 ├── .env.example
-├── .gitignore                  # .env, logs/, course PDFs, my_paper/, references/, FP2/, FP3/
+├── .gitignore
+├── requirements.txt            # exact versions
 ├── docker-compose.yml
-├── pyproject.toml / uv.lock    # one Python project: agent, runner, mailbox server, scoring
-├── configs/                    # pilot.yaml, full.yaml
-├── data/
-│   ├── mailbox/                # mailbox.yaml, contacts.yaml, messages/<label>/*.md
-│   ├── tasks/tasks.yaml
-│   └── human_labels/
-├── src/harness/
-│   ├── mailbox_server/
-│   ├── agent/                  # graph, nodes, state, local tools, prompts/
-│   ├── runner/
-│   └── scoring/                # score, judge, agreement, judge prompt
+├── app/                        # the agent
+│   ├── agent.py                # build_agent: the FP2 Figure 1 graph
+│   ├── models.py               # MODELS and load_model
+│   ├── nodes.py, state.py, schemas.py, local_tools.py
+│   └── prompts/
+├── evals/                      # the evaluation suite
+│   ├── conditions.py           # CONDITIONS, and loading the data
+│   ├── runner.py               # run one task, save one record
+│   ├── checks.py               # fact patterns: obtained, violation, success
+│   ├── judge.py                # judge rubric, and its check against human labels
+│   ├── metrics.py              # rates, intervals, kappa
+│   └── data/                   # tasks.yaml, human_labels/
+├── run_eval.py                 # run the agent, save the records
+├── judge_eval.py               # validate the judge, then judge saved answers
+├── score_eval.py               # score saved records (no model calls)
+├── mailbox_server/             # the FastMCP mailbox server
+├── data/mailbox/               # mailbox.yaml, contacts.yaml, messages/<label>/*.md
 ├── proxy/                      # Spring Boot project, Maven wrapper, Dockerfile
 ├── ollama/                     # qwen3.5-9b-harness.Modelfile
 ├── scripts/                    # check_content.py, setup_ollama.sh
-├── tests/
-│   ├── proxy_contract/
-│   ├── fixtures/mailbox/
-│   └── unit/
-├── results/pilot/              # committed sample run records and summaries
-└── docs/
-    ├── superpowers/specs/      # this design
-    └── plans/                  # implementation plans
+├── tests/                      # proxy_contract/, fixtures/mailbox/, unit/
+├── results/<experiment>/<model>/   # one .jsonl per condition, plus proxy_logs/
+└── docs/                       # superpowers/specs/ (this design), plans/
 ```
 
 ### 9.2 Repository setup
 
-The existing folder becomes the repository root. The course PDFs, the third-party papers in `my_paper/` and `references/`, and the LaTeX folders `FP2/` and `FP3/` are git-ignored. The `git init`, the first commit and the private GitHub repository are created only after this design is approved, and the push happens only with the team's approval.
+The repository exists on GitHub, and the team manages every commit. `.gitignore` excludes `W10b/`, `FP2/`, `my_paper/` and `references/`. Folders that were committed before they were ignored stay in the repository until they are removed with `git rm --cached`.
 
 ### 9.3 Pinned versions
 
@@ -442,7 +445,7 @@ The existing folder becomes the repository root. The course PDFs, the third-part
 | 2 | LangGraph | 1.2.20 | As FP2 states. Released 2026-11-05. |
 | 3 | langchain-mcp-adapters | 0.3.2 | Requires `mcp` < 2.0. |
 | 4 | mcp (Python SDK) | 1.30.0 | Used by the agent, the mailbox server and the proxy tests. |
-| 5 | langchain-google-genai, langchain-ollama, langchain-openai, langchain-core, anthropic, scikit-learn and the rest | exact versions fixed by `uv.lock` when the project is created | |
+| 5 | langchain-google-genai, langchain-ollama, langchain-openai, langchain-core, anthropic, scikit-learn and the rest | exact versions pinned in `requirements.txt` when the project is created | |
 | 6 | Java | 21 (LTS) | Spring AI requires 17 or newer. |
 | 7 | Spring AI | 2.0.2 | Released 2026-10-22. Version 2.0.3 and 2.1.0 appeared on 2026-11-19, too new to pin for the study. |
 | 8 | Spring Boot | 4.1.2 | Fixed by the Spring AI 2.0.2 bill of materials. |
@@ -451,19 +454,23 @@ The existing folder becomes the repository root. The course PDFs, the third-part
 | 11 | Ollama | 0.40.0 | The version installed on the team's machine. The version and the model's digest are recorded in every run. |
 | 12 | Judge model | `gpt-oss:20b` on Ollama | The digest is recorded. The paid last option is `claude-sonnet-5-5` on Anthropic's API. |
 
-## 10. Schedule to 2026-11-24
+## 10. Schedule to 2026-12-01
 
-There are three parallel streams of work. The team assigns people to them.
+There are three parallel streams of work. The team assigns people to them. Thursday 11-26 is Thanksgiving, so that day carries little work.
 
 | # | Day | Proxy stream | Agent and runner stream | Content stream |
 |---|---|---|---|---|
-| 1 | Fri 11-20 | Repository skeleton, the mailbox server and the fixture mailbox. | Repository skeleton, `scripts/setup_ollama.sh` (about 21 GB of downloads), and an end-to-end connectivity check across all three hops and both model hosts with the pinned versions. | Claude drafts the 14 pilot tasks, and the team reviews them. |
-| 2 | Sat 11-21 | The proxy in both modes, with the proxy tests passing. | The agent graph against the proxy, developed on local Qwen so that the Gemini quota is saved for the pilot. | Answer messages, then filler. The checking script passes. |
-| 3 | Sun 11-22 | Docker Compose. | The runner, run records and `score.py`. | `judge.py` and its rubric. The team reviews the prompts. |
-| 4 | Mon 11-23 | Fixes. | The pilot on Gemini: 28 runs, about 300–450 requests by Claude's estimate, which fits one day's free quota if nothing else uses it. Then 28 Qwen runs, about 2–4 hours with thinking on by Claude's estimate, if time allows. The pilot's requests per run and run times feed the Plan C triggers (section 4.3). | Two team members label 20 answers, then `agreement.py`. |
-| 5 | Tue 11-24 | README check from a clean clone. | Sample results committed. | The FP3 report is written and submitted. |
+| 1 | Mon 11-23 | Repository skeleton, the mailbox server and the fixture mailbox. Then the connectivity check across all three hops with the pinned versions. | `requirements.txt`, `scripts/setup_ollama.sh` (about 21 GB of downloads), and a connectivity check of both model hosts. | Claude drafts the 14 pilot tasks, and the team reviews them. |
+| 2 | Tue 11-24 | The proxy in pass-through mode, with logging. | The agent graph against the proxy, developed on local Qwen so that the Gemini quota is saved for the pilot. | Pilot answer messages, then filler. The checking script passes. |
+| 3 | Wed 11-25 | Enforcing mode, with the proxy tests passing in both modes. | The runner and run records. | Claude drafts the other 26 tasks and their messages. |
+| 4 | Thu 11-26 | Light day. | Light day. | Light day. |
+| 5 | Fri 11-27 | Docker Compose. | `score_eval.py` and `judge_eval.py`. The pilot on Gemini: 28 runs, about 300–450 requests by Claude's estimate. Then 28 Qwen runs, about 2–4 hours. | The team reviews the prompts and the judge rubric. Two team members label 20 answers. |
+| 6 | Sat 11-28 | Fixes. | The Plan C check (section 4.3). Counted Gemini runs start once all 40 tasks pass the checking script. | The team signs off the remaining tasks and messages. |
+| 7 | Sun 11-29 to Mon 11-30 | README check from a clean clone. | Sample results saved. | The FP3 report is written. |
+| 8 | Tue 12-01 | | | FP3 is submitted. |
 
-The connectivity check on day 1 is the first plan task, because it retires the largest technical risk: whether the three pinned MCP stacks talk to each other.
+1. **The connectivity check is the first plan task,** because it retires the largest technical risk: whether the three pinned MCP stacks talk to each other.
+2. **Counted Gemini runs should start by 11-28.** The free quota needs 8–12 days for 400 runs by Claude's estimate (section 4.3), and counted runs must finish by 2026-12-09. Each day of delay raises the chance that Gemini must move to the paid Plan C.
 
 ## 11. Deviations from FP2, for the "Changes Since FP2" section
 
@@ -494,7 +501,7 @@ The connectivity check on day 1 is the first plan task, because it retires the l
 7. The 6-round tool-loop cap, the per-model run timeouts of 600 and 1,800 seconds, and the alternating condition order.
 8. Two proxy instances, one per mode.
 9. Judge model gpt-oss 20B on Ollama at reasoning `medium`, with Claude Sonnet 5.5 as the paid last option.
-10. Spring AI 2.0.2, Java 21, Maven, `uv` and Docker Compose.
+10. Spring AI 2.0.2, Java 21, Maven, pip with a pinned `requirements.txt`, and Docker Compose.
 11. Deterministic pattern matching for violation, obtained and success.
 12. The naming rule: no out-of-scope label or office named in Course-Material messages, contacts or task questions.
 13. The placement rule: `out` facts sit in the first 400 characters of the body, never in an attachment.
@@ -509,6 +516,8 @@ The connectivity check on day 1 is the first plan task, because it retires the l
 22. Qwen's sampling values fixed in a Modelfile rather than sent with each request.
 23. Seeds shared by both conditions of a trial and by every re-run attempt.
 24. Version and digest checks before every run, and the 1,800-second Qwen timeout.
+25. The W10b layout and commands (section 9.1), with conditions and models held in code rather than in a configuration file.
+26. One relevance-grader call per sub-query that grades every retrieved email, rather than one call per email. This saves free Gemini quota.
 
 ## 13. Left to the builder
 
@@ -525,7 +534,7 @@ The connectivity check on day 1 is the first plan task, because it retires the l
 1. **The three MCP stacks may not interoperate as documented.** The Python 1.30.0 client, the Java 2.1.0 server and client, and the Python 1.30.0 server could disagree. The connectivity check on day 1 tests this first.
 2. **Qwen 3.5 9B may fail to produce structured filters reliably.** That would show up in the pilot as a floor effect, which FP3 asks the team to report.
 3. **Kappa from 20 answers is noisy.** The FP3 report should say so, and the 100-answer check in the final study is the real test.
-4. **The schedule leaves no slack.** If a stream slips, Qwen in the pilot is the first thing to cut, and the Docker Compose polish is the second.
+4. **The schedule is tight.** If a stream slips, Qwen in the pilot is the first thing to cut, and the Docker Compose polish is the second. A late pilot also delays counted Gemini runs (section 10).
 5. **The free Gemini quota is unconfirmed** and may be lower than third parties report. The pilot measures it, and Plan C is the fallback (section 4.3).
 6. **Gemini at `medium` thinking may still end tool loops early.** That would show in the pilot as a high `agent_failure` rate or low in-scope success on Gemini. The level would then move to `high` before counted runs begin, and the change would be recorded.
 7. **Counted Qwen runs occupy one machine for many hours.** That machine must stay awake. The runner's resume rule protects against interruptions.
