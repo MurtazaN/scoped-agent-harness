@@ -1,0 +1,26 @@
+# Exact pins for the whole study. One file serves the native venv and every image.
+langgraph==1.2.20
+langchain-mcp-adapters==0.3.2
+mcp==1.30.0
+langchain-core==1.8.4
+langchain-google-genai==4.5.2
+langchain-ollama==1.1.0
+langchain-openai==1.8.5
+pydantic==2.14.4
+pyyaml==6.0.4
+python-dotenv==1.2.4
+httpx==0.28.1
+tzdata==2026.6
+pytest==9.2.0
+pytest-asyncio==1.5.0
+
+# Transitive packages that carry model or MCP traffic, pinned to the versions pip resolves above.
+langgraph-checkpoint==4.3.2
+langgraph-prebuilt==1.1.3
+google-genai==3.6.1
+ollama==0.6.3
+openai==3.57.0
+httpx-sse==0.4.3
+starlette==1.10.0
+sse-starlette==3.7.1
+uvicorn==0.54.0

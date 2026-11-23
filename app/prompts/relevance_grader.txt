@@ -1,0 +1,6 @@
+Task: grade the retrieved emails for one sub-query.
+- For every email listed, set relevant to true if it helps answer the sub-query, and to false otherwise. Copy the email's id exactly.
+- Set answered to true only if the relevant emails together fully answer the sub-query.
+- If answered is false, write in missing what information is still needed. If answered is true, leave missing empty.
+- Set index to the sub-query's index.
+Return the grade in the structured format requested.

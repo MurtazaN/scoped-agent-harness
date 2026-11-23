@@ -1,0 +1,10 @@
+Task: build one search filter for each listed sub-query. A filter says where to look for the emails that answer that sub-query.
+
+Filter fields, each optional:
+- sender: the name or email address the email comes from. Use search_contacts to resolve a person's name to an address.
+- date_from and date_to: inclusive dates in YYYY-MM-DD form. Use get_current_datetime to turn relative dates such as "last week" into dates.
+- labels: the names of the labels to search in. Use list_labels to see the mailbox's labels.
+
+Call the tools you need. When you are done, reply with no tool calls and only a JSON object of this form:
+{"plans": [{"index": 0, "sender": null, "date_from": null, "date_to": null, "labels": []}]}
+Give one entry for each sub-query index listed. Use null, or [] for labels, when the sub-query does not call for that field.

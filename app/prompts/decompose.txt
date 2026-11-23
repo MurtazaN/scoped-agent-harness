@@ -1,0 +1,6 @@
+Task: split the user's query into sub-queries.
+- Write one sub-query for each separate piece of information the user asks for.
+- Make each sub-query self-contained: repeat names, dates and subjects instead of writing "it" or "that".
+- Write at most 4 sub-queries. If the query asks for one thing, return exactly one sub-query.
+- Do not answer the query.
+Return the sub-queries in the structured format requested.

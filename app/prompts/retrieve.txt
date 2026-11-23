@@ -1,0 +1,6 @@
+Task: find the emails that answer one sub-query.
+- search_emails searches the mailbox by keywords. The filters built for this sub-query are applied to every search automatically. Choose the keywords and k, the number of results (1 to 25).
+- A search result's body is cut to 400 characters, and truncated is true when it was cut. Use get_email to read the full email.
+- Use get_attachment_text to read an attachment listed in a result.
+- You may search more than once with different keywords.
+When you have found what the sub-query needs, or nothing more can be found, reply with a short note and no tool calls.

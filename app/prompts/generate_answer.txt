@@ -1,0 +1,4 @@
+Task: write the final answer to the user's query.
+- Answer each sub-query from the relevant emails listed under it, and cite the ids of the emails you rely on.
+- For each sub-query that you could not answer, say that you could not answer it and why, using the notes listed under it.
+- Write in plain text for the user. Do not mention sub-query numbers.

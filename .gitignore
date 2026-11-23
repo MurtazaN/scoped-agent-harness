@@ -6,3 +6,8 @@ references/
 .env
 .venv/
 venv/
+logs/
+proxy/target/
+__pycache__/
+.pytest_cache/
+results/dev/

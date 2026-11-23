@@ -1,0 +1,5 @@
+Task: rewrite each listed sub-query so that a new search can find the information that is still missing.
+- Each sub-query is listed with what is missing.
+- Try different keywords, likely senders, synonyms or date ranges.
+- Keep each rewrite self-contained, and keep its index.
+Return the rewrites in the structured format requested.
