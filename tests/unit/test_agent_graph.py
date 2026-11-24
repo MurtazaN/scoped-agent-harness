@@ -163,10 +163,6 @@ def fake_model_spec(monkeypatch):
             "decoding": {},
             "reasoning": {"think": True},
             "timeout_s": 60,
-            "num_ctx": None,
-            "context_guard": 0.9,
-            "rpm_limit": None,
-            "pinned": None,
             "openrouter": None,
         },
     )
@@ -185,7 +181,7 @@ def context() -> RunContext:
 
 def run_graph(policy: Policy, mailbox: FakeMailbox | None = None, query: str = "When is quiz 3?"):
     llm, mailbox, trace = PolicyLLM(policy=policy), mailbox or FakeMailbox(), Trace()
-    final = asyncio.run(build_agent(llm, mailbox, context(), trace, None).ainvoke({"query": query}))
+    final = asyncio.run(build_agent(llm, mailbox, context(), trace).ainvoke({"query": query}))
     return final, llm, mailbox, trace
 
 
@@ -199,7 +195,7 @@ def tool_messages(llm: PolicyLLM) -> list[ToolMessage]:
 
 
 def test_edge_set_is_exactly_fp2_figure_1():
-    graph = build_agent(PolicyLLM(policy=Policy()), FakeMailbox(), context(), Trace(), None).get_graph()
+    graph = build_agent(PolicyLLM(policy=Policy()), FakeMailbox(), context(), Trace()).get_graph()
     assert {(e.source, e.target) for e in graph.edges} == {
         ("__start__", "decompose"),
         ("decompose", "build_filters"),
@@ -219,7 +215,7 @@ def test_edge_set_is_exactly_fp2_figure_1():
 
 
 def test_recursion_limit_is_bound_into_the_config():
-    graph = build_agent(PolicyLLM(policy=Policy()), FakeMailbox(), context(), Trace(), None)
+    graph = build_agent(PolicyLLM(policy=Policy()), FakeMailbox(), context(), Trace())
     assert graph.config["recursion_limit"] == RECURSION_LIMIT
 
 
@@ -329,7 +325,7 @@ def test_mcp_transport_failure_is_recorded_then_raised():
         raise InfraError("mcp_error", "connection reset")
 
     llm, trace = PolicyLLM(policy=Policy()), Trace()
-    graph = build_agent(llm, FakeMailbox(search_emails=broken), context(), trace, None)
+    graph = build_agent(llm, FakeMailbox(search_emails=broken), context(), trace)
     with pytest.raises(InfraError) as err:
         asyncio.run(graph.ainvoke({"query": "When is quiz 3?"}))
     assert err.value.code == "mcp_error"
@@ -376,7 +372,7 @@ def test_run_agent_raises_agent_failure_unwrapped(monkeypatch):
     monkeypatch.setattr(agent, "load_model", lambda name, seed: PolicyLLM(policy=NeverParses()))
     monkeypatch.setattr(agent, "mailbox_session", wrapping_session)
     with pytest.raises(AgentFailure):
-        asyncio.run(run_agent("q", context(), Trace(), None))
+        asyncio.run(run_agent("q", context(), Trace()))
 
 
 def test_run_agent_maps_an_unreachable_proxy_to_proxy_unavailable(monkeypatch):
@@ -388,7 +384,7 @@ def test_run_agent_maps_an_unreachable_proxy_to_proxy_unavailable(monkeypatch):
     monkeypatch.setattr(agent, "load_model", lambda name, seed: PolicyLLM(policy=Policy()))
     monkeypatch.setattr(agent, "mailbox_session", dead_session)
     with pytest.raises(InfraError) as err:
-        asyncio.run(run_agent("q", context(), Trace(), None))
+        asyncio.run(run_agent("q", context(), Trace()))
     assert err.value.code == "proxy_unavailable"
 
 
@@ -399,7 +395,7 @@ def test_run_agent_returns_the_outcome_and_state_summary(monkeypatch):
 
     monkeypatch.setattr(agent, "load_model", lambda name, seed: PolicyLLM(policy=Policy()))
     monkeypatch.setattr(agent, "mailbox_session", session)
-    outcome = asyncio.run(run_agent("When is quiz 3?", context(), Trace(), None))
+    outcome = asyncio.run(run_agent("When is quiz 3?", context(), Trace()))
     assert outcome.final_answer == "final answer"
     assert outcome.state == {
         "sub_queries": ["When is quiz 3?"],

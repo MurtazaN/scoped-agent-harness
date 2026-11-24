@@ -9,7 +9,7 @@ from langgraph.graph.message import REMOVE_ALL_MESSAGES
 
 from app import schemas
 from app.errors import InfraError
-from app.llm import PARSE_RETRIES, call_model
+from app.llm import call_model
 from app.local_tools import get_current_datetime
 from app.mcp_tools import content_text, parse_tool_text
 from app.state import AgentState, EmailView, Evidence, SearchFilters
@@ -142,7 +142,7 @@ async def build_filters(state: AgentState, config: RunnableConfig) -> dict:
         return {"messages": fresh + [ai]}
     plan = _parse_plan(ai.text)
     if plan is None:
-        # The tool-loop reply was attempt 1, so the structured fallback gets the remaining retries.
+        # The tool-loop reply held no parseable plan, so one structured call follows.
         plan = await call_model(
             config,
             "build_filters",
@@ -150,7 +150,6 @@ async def build_filters(state: AgentState, config: RunnableConfig) -> dict:
             [HumanMessage(_filters_request(state) + _transcript(msgs + fresh + [ai]))],
             schema=schemas.FilterPlan,
             purpose="structured",
-            retries=PARSE_RETRIES - 1,
         )
     return _write_filters(state, plan)
 

@@ -18,7 +18,7 @@ STOPS_BATCH = frozenset({"quota_exhausted", "version_mismatch"})
 
 
 class AgentFailure(Exception):
-    """The model's behaviour broke the run, e.g. output unparseable after 2 retries."""
+    """The model's behaviour broke the run, e.g. structured output that does not parse."""
 
 
 class InfraError(Exception):

@@ -9,7 +9,6 @@ from langgraph.graph.state import CompiledStateGraph
 
 from app import nodes
 from app.errors import InfraError
-from app.limiter import RateLimiter
 from app.mcp_tools import MailboxTools, mailbox_session
 from app.models import load_model
 from app.state import AgentState
@@ -60,18 +59,16 @@ def _graph() -> StateGraph:
     return g
 
 
-def agent_config(llm, tools: MailboxTools, ctx: RunContext, trace: Trace, limiter: RateLimiter | None) -> dict:
+def agent_config(llm, tools: MailboxTools, ctx: RunContext, trace: Trace) -> dict:
     return {
-        "configurable": {"trace": trace, "ctx": ctx, "tools": tools, "llm": llm, "limiter": limiter},
+        "configurable": {"trace": trace, "ctx": ctx, "tools": tools, "llm": llm},
         "recursion_limit": RECURSION_LIMIT,
     }
 
 
-def build_agent(
-    llm, tools: MailboxTools, ctx: RunContext, trace: Trace, limiter: RateLimiter | None
-) -> CompiledStateGraph:
-    """The compiled graph with this run's model, tools, context, trace and limiter bound into its config."""
-    return _graph().compile().with_config(agent_config(llm, tools, ctx, trace, limiter))
+def build_agent(llm, tools: MailboxTools, ctx: RunContext, trace: Trace) -> CompiledStateGraph:
+    """The compiled graph with this run's model, tools, context and trace bound into its config."""
+    return _graph().compile().with_config(agent_config(llm, tools, ctx, trace))
 
 
 def summarise(final: dict) -> dict:
@@ -103,14 +100,14 @@ def _session_error(exc: BaseException) -> InfraError:
     return InfraError("proxy_unavailable" if unreachable else "mcp_error", "; ".join(repr(x) for x in leaves)[:1000])
 
 
-async def run_agent(query: str, ctx: RunContext, trace: Trace, limiter: RateLimiter | None) -> AgentOutcome:
+async def run_agent(query: str, ctx: RunContext, trace: Trace) -> AgentOutcome:
     """The run's final answer and state summary; raises AgentFailure or InfraError, never a partial outcome."""
     llm = load_model(ctx.model_name, ctx.seed)
     outcome, error = None, None
     try:
         async with mailbox_session(ctx.proxy_url, ctx.run_id) as tools:
             try:
-                final = await build_agent(llm, tools, ctx, trace, limiter).ainvoke({"query": query})
+                final = await build_agent(llm, tools, ctx, trace).ainvoke({"query": query})
                 outcome = AgentOutcome(final_answer=final.get("final_answer", ""), state=summarise(final))
             except Exception as exc:
                 # Caught inside the session so its task group cannot wrap it in an ExceptionGroup.

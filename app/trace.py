@@ -1,4 +1,4 @@
-"""Per-run collector of LLM calls, tool calls, limiter waits and loop-cap events."""
+"""Per-run collector of LLM calls, tool calls and loop-cap events."""
 
 from datetime import datetime, timezone
 
@@ -15,7 +15,6 @@ class Trace:
         self.llm_calls: list[dict] = []
         self.tool_calls: list[dict] = []
         self.caps_hit: list[dict] = []
-        self.quota_wait_s = 0.0
 
     def add_llm_call(self, **kw) -> None:
         self.llm_calls.append({"idx": len(self.llm_calls), **kw})
@@ -25,9 +24,6 @@ class Trace:
 
     def add_cap(self, **kw) -> None:
         self.caps_hit.append(dict(kw))
-
-    def add_wait(self, seconds: float) -> None:
-        self.quota_wait_s += max(0.0, float(seconds))
 
     def totals(self) -> dict:
         """Token, cost and call sums; thinking_tokens is None when no call reported it."""

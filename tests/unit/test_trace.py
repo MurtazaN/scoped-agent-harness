@@ -35,8 +35,6 @@ def test_trace_numbers_calls_and_sums_totals():
     trace.add_llm_call(input_tokens=1, output_tokens=1, thinking_tokens=None, cost=0.5)
     trace.add_tool_call(tool="list_labels", over_mcp=True)
     trace.add_tool_call(tool="get_current_datetime", over_mcp=False)
-    trace.add_wait(3.0)
-    trace.add_wait(-1.0)
     assert trace.totals() == {
         "input_tokens": 11,
         "output_tokens": 6,
@@ -48,7 +46,6 @@ def test_trace_numbers_calls_and_sums_totals():
         "n_mcp_calls": 1,
     }
     assert [c["idx"] for c in trace.llm_calls] == [0, 1] and [t["idx"] for t in trace.tool_calls] == [0, 1]
-    assert trace.quota_wait_s == 3.0
 
 
 def test_trace_reports_null_thinking_when_no_call_split_it_out():
