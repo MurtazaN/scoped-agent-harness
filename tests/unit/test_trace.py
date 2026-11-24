@@ -19,12 +19,6 @@ def test_infra_error_rejects_unknown_codes():
         InfraError("nope")
 
 
-def test_quota_and_version_errors_do_not_count_toward_the_attempt_cap():
-    assert InfraError("quota_exhausted").counts_toward_cap is False
-    assert InfraError("version_mismatch").counts_toward_cap is False
-    assert InfraError("provider_error").counts_toward_cap is True
-
-
 def test_agent_failure_is_not_an_infra_error():
     assert not issubclass(AgentFailure, InfraError)
 

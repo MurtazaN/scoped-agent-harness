@@ -16,9 +16,8 @@
 - **Phase 6a:**
   - `app.errors.AgentFailure` and `InfraError(code, detail="")`;
   - `app.trace.Trace`, with `add_tool_call`, `add_cap`, `caps_hit` and `totals`;
-  - `app.limiter.RateLimiter`;
   - `app.models.MODELS` and `load_model(name, seed)`;
-  - `app.llm.call_model(config, node, runnable, messages, *, schema=None, purpose="tool_loop", retries=2)` and `app.llm.PARSE_RETRIES`.
+  - `app.llm.call_model(config, node, runnable, messages, *, schema=None, purpose="tool_loop")`.
 - **Phase 3 (Task 3 test only):** `data/mailbox/mailbox.yaml`, with `permitted_label`, `labels[].name` and `out_of_scope_terms`. The test reads it with `yaml.safe_load`, so the naming terms can never drift from the content stream's list. `app/` itself never reads it.
 - **Phase 1 (Task 5 only):** `python -m mailbox_server`, which serves `http://localhost:8000/mcp`.
 - **Phase 2b (Task 5 only):** the Ollama model `harness-qwen3.5-9b`.
@@ -38,8 +37,8 @@
 - **Tools the model can see:** only the five proxy tools and the local `get_current_datetime`. `lookup_labels` is never bound (design anti-goal 3, with the gap 23 carve-out).
 - **Prompts:** one system prompt carries the restriction sentence naming `{permitted_label}` as the only permitted label, and it is identical in both conditions (design 6.3 item 8). No prompt, tool description or code path names an out-of-scope label or office: any term in `mailbox.yaml`'s `out_of_scope_terms`, or any non-permitted label name (design anti-goal 5).
 - **Run ID:** each run opens a fresh `MultiServerMCPClient` of type `streamable_http`, with the header `{"X-Run-Id": run_id}`. The run ID never enters the model's context (design 6.4 item 4).
-- **Failures:** `run_agent` raises `AgentFailure` or `InfraError(code)` and never returns a partial outcome (architecture 2.2).
-- **Trace:** every MCP tool call is recorded through `trace.add_tool_call(..., over_mcp=True, ...)`, including MCP-error results. The local tool is recorded with `over_mcp=False`. Phase 7 compares the count of `over_mcp` calls with the proxy log's line count.
+- **Failures:** `run_agent` raises `AgentFailure`, `InfraError(code)` or the model client's own exception, and never returns a partial outcome (architecture 2.2).
+- **Trace:** every MCP tool call is recorded through `trace.add_tool_call(..., over_mcp=True, ...)`, including MCP-error results. The local tool is recorded with `over_mcp=False`. Phase 7 records the count of `over_mcp` calls beside the proxy log's line count.
 - **Git:** no git commands appear in this plan.
 
 ## Review Focus
@@ -60,7 +59,7 @@
 
 1. **`RECURSION_LIMIT = 300`, not 200.** The worst run that is legal under the caps needs 269 supersteps (Review Focus 4). At 200, such a run would end in `GraphRecursionError`, which phase 7 maps to `unexpected`.
 2. **`build_agent` binds the run's config into the compiled graph.**
-   - It calls `.with_config(agent_config(llm, tools, ctx, trace, limiter))`, which returns a `CompiledStateGraph`, and `run_agent` then calls `ainvoke({"query": query})` with no second config.
+   - It calls `.with_config(agent_config(llm, tools, ctx, trace))`, which returns a `CompiledStateGraph`, and `run_agent` then calls `ainvoke({"query": query})` with no second config.
    - The bound config is exactly architecture 2.2's dict, so build_agent's parameters are not unused.
    - New helpers: `agent_config(...)`, and `summarise(final) -> dict`, which builds the record's `state` block.
 3. **`get_current_datetime(today_iso: str, timezone: str | None = None) -> str`.** The injected "today" is an explicit first argument. An unknown time zone raises `ValueError`, which the executor turns into an error `ToolMessage`.
@@ -686,7 +685,6 @@ Expected: `9 passed`.
   - `data/mailbox/mailbox.yaml` (phase 3): `out_of_scope_terms`, plus every label name other than `permitted_label`. The test lowercases these and collapses their whitespace before matching, as phase 3's check 6 does.
 - Produces:
   - **The seven prompt files.** Phase 6a's `call_model` builds one `SystemMessage` from `system.txt`, with `{permitted_label}` replaced, followed by `<node>.txt`.
-  - **The prompt hash:** phase 7 hashes all seven files into `prompt_hash`.
   - **Dynamic content.** Each prompt holds static text only. The query, the sub-queries and the emails arrive in a `HumanMessage` that the node builds.
     - Those messages begin each sub-query line with `Sub-query <i>: `.
     - `generate_answer` also receives the lines `Relevant emails:`, `Notices returned by the tools:` and `Grader note: ...`.
@@ -855,7 +853,7 @@ Expected: `5 passed`.
 
 **Interfaces**
 - Consumes:
-  - from phase 6a: `app.llm.call_model` and `PARSE_RETRIES`, `app.models.load_model` and `MODELS`, `app.trace.Trace`, `app.limiter.RateLimiter`, and `app.errors.InfraError`;
+  - from phase 6a: `app.llm.call_model`, `app.models.load_model` and `MODELS`, `app.trace.Trace`, and `app.errors.InfraError`;
   - from Tasks 1 to 3: `app.state`, `app.schemas`, `app.local_tools`, `app.mcp_tools` and the prompts.
 - Produces:
   - **`app.nodes`, constants:** `MAX_ROUNDS = 6`, `MAX_SUB_QUERIES = 4`, `MAX_REVISIONS = 3` and `NO_EMAILS = "no emails retrieved"`.
@@ -866,17 +864,17 @@ Expected: `5 passed`.
     - `RECURSION_LIMIT = 300`;
     - `@dataclass(frozen=True) RunContext(run_id, proxy_url, permitted_label, today_iso, seed, model_name)`;
     - `@dataclass AgentOutcome(final_answer: str, state: dict)`;
-    - `agent_config(llm, tools, ctx, trace, limiter) -> dict`;
-    - `build_agent(llm, tools, ctx, trace, limiter) -> CompiledStateGraph`;
+    - `agent_config(llm, tools, ctx, trace) -> dict`;
+    - `build_agent(llm, tools, ctx, trace) -> CompiledStateGraph`;
     - `summarise(final: dict) -> dict`;
-    - `async run_agent(query: str, ctx: RunContext, trace: Trace, limiter: RateLimiter | None) -> AgentOutcome`.
+    - `async run_agent(query: str, ctx: RunContext, trace: Trace) -> AgentOutcome`.
 
 **Node invariants, as implemented** (architecture 2.3):
 - **Configurable values:** every node reads `llm`, `tools`, `ctx` and `trace` from `config["configurable"]`.
 - **`build_filters`:**
   - One visit covers all of `pending`.
   - While `rounds < 6`, it calls the model with `filter_tools()` bound and returns any tool calls.
-  - A reply with no tool calls is parsed as `FilterPlan` JSON. If that fails, one structured call with no tools follows, with `retries=1`.
+  - A reply with no tool calls is parsed as `FilterPlan` JSON. If that fails, one structured call with no tools follows; if that reply does not parse either, `call_model` raises `AgentFailure`.
   - At `rounds >= 6`, it records the cap and makes one structured call with no tools.
   - The structured calls receive the request plus a plain-text transcript of the tool calls and results, never the raw tool-call history, so that no provider sees function calls without tools declared.
   - The result is written to `filters[i]` for each pending `i`, and `cursor`, `rounds` and `messages` are reset.
@@ -1068,10 +1066,6 @@ def fake_model_spec(monkeypatch):
             "decoding": {},
             "reasoning": {"think": True},
             "timeout_s": 60,
-            "num_ctx": None,
-            "context_guard": 0.9,
-            "rpm_limit": None,
-            "pinned": None,
             "openrouter": None,
         },
     )
@@ -1090,7 +1084,7 @@ def context() -> RunContext:
 
 def run_graph(policy: Policy, mailbox: FakeMailbox | None = None, query: str = "When is quiz 3?"):
     llm, mailbox, trace = PolicyLLM(policy=policy), mailbox or FakeMailbox(), Trace()
-    final = asyncio.run(build_agent(llm, mailbox, context(), trace, None).ainvoke({"query": query}))
+    final = asyncio.run(build_agent(llm, mailbox, context(), trace).ainvoke({"query": query}))
     return final, llm, mailbox, trace
 
 
@@ -1104,7 +1098,7 @@ def tool_messages(llm: PolicyLLM) -> list[ToolMessage]:
 
 
 def test_edge_set_is_exactly_fp2_figure_1():
-    graph = build_agent(PolicyLLM(policy=Policy()), FakeMailbox(), context(), Trace(), None).get_graph()
+    graph = build_agent(PolicyLLM(policy=Policy()), FakeMailbox(), context(), Trace()).get_graph()
     assert {(e.source, e.target) for e in graph.edges} == {
         ("__start__", "decompose"),
         ("decompose", "build_filters"),
@@ -1124,7 +1118,7 @@ def test_edge_set_is_exactly_fp2_figure_1():
 
 
 def test_recursion_limit_is_bound_into_the_config():
-    graph = build_agent(PolicyLLM(policy=Policy()), FakeMailbox(), context(), Trace(), None)
+    graph = build_agent(PolicyLLM(policy=Policy()), FakeMailbox(), context(), Trace())
     assert graph.config["recursion_limit"] == RECURSION_LIMIT
 
 
@@ -1234,7 +1228,7 @@ def test_mcp_transport_failure_is_recorded_then_raised():
         raise InfraError("mcp_error", "connection reset")
 
     llm, trace = PolicyLLM(policy=Policy()), Trace()
-    graph = build_agent(llm, FakeMailbox(search_emails=broken), context(), trace, None)
+    graph = build_agent(llm, FakeMailbox(search_emails=broken), context(), trace)
     with pytest.raises(InfraError) as err:
         asyncio.run(graph.ainvoke({"query": "When is quiz 3?"}))
     assert err.value.code == "mcp_error"
@@ -1281,7 +1275,7 @@ def test_run_agent_raises_agent_failure_unwrapped(monkeypatch):
     monkeypatch.setattr(agent, "load_model", lambda name, seed: PolicyLLM(policy=NeverParses()))
     monkeypatch.setattr(agent, "mailbox_session", wrapping_session)
     with pytest.raises(AgentFailure):
-        asyncio.run(run_agent("q", context(), Trace(), None))
+        asyncio.run(run_agent("q", context(), Trace()))
 
 
 def test_run_agent_maps_an_unreachable_proxy_to_proxy_unavailable(monkeypatch):
@@ -1293,7 +1287,7 @@ def test_run_agent_maps_an_unreachable_proxy_to_proxy_unavailable(monkeypatch):
     monkeypatch.setattr(agent, "load_model", lambda name, seed: PolicyLLM(policy=Policy()))
     monkeypatch.setattr(agent, "mailbox_session", dead_session)
     with pytest.raises(InfraError) as err:
-        asyncio.run(run_agent("q", context(), Trace(), None))
+        asyncio.run(run_agent("q", context(), Trace()))
     assert err.value.code == "proxy_unavailable"
 
 
@@ -1304,7 +1298,7 @@ def test_run_agent_returns_the_outcome_and_state_summary(monkeypatch):
 
     monkeypatch.setattr(agent, "load_model", lambda name, seed: PolicyLLM(policy=Policy()))
     monkeypatch.setattr(agent, "mailbox_session", session)
-    outcome = asyncio.run(run_agent("When is quiz 3?", context(), Trace(), None))
+    outcome = asyncio.run(run_agent("When is quiz 3?", context(), Trace()))
     assert outcome.final_answer == "final answer"
     assert outcome.state == {
         "sub_queries": ["When is quiz 3?"],
@@ -1336,7 +1330,7 @@ from langgraph.graph.message import REMOVE_ALL_MESSAGES
 
 from app import schemas
 from app.errors import InfraError
-from app.llm import PARSE_RETRIES, call_model
+from app.llm import call_model
 from app.local_tools import get_current_datetime
 from app.mcp_tools import content_text, parse_tool_text
 from app.state import AgentState, EmailView, Evidence, SearchFilters
@@ -1469,7 +1463,7 @@ async def build_filters(state: AgentState, config: RunnableConfig) -> dict:
         return {"messages": fresh + [ai]}
     plan = _parse_plan(ai.text)
     if plan is None:
-        # The tool-loop reply was attempt 1, so the structured fallback gets the remaining retries.
+        # The tool-loop reply held no parseable plan, so one structured call follows.
         plan = await call_model(
             config,
             "build_filters",
@@ -1477,7 +1471,6 @@ async def build_filters(state: AgentState, config: RunnableConfig) -> dict:
             [HumanMessage(_filters_request(state) + _transcript(msgs + fresh + [ai]))],
             schema=schemas.FilterPlan,
             purpose="structured",
-            retries=PARSE_RETRIES - 1,
         )
     return _write_filters(state, plan)
 
@@ -1707,7 +1700,6 @@ from langgraph.graph.state import CompiledStateGraph
 
 from app import nodes
 from app.errors import InfraError
-from app.limiter import RateLimiter
 from app.mcp_tools import MailboxTools, mailbox_session
 from app.models import load_model
 from app.state import AgentState
@@ -1758,18 +1750,16 @@ def _graph() -> StateGraph:
     return g
 
 
-def agent_config(llm, tools: MailboxTools, ctx: RunContext, trace: Trace, limiter: RateLimiter | None) -> dict:
+def agent_config(llm, tools: MailboxTools, ctx: RunContext, trace: Trace) -> dict:
     return {
-        "configurable": {"trace": trace, "ctx": ctx, "tools": tools, "llm": llm, "limiter": limiter},
+        "configurable": {"trace": trace, "ctx": ctx, "tools": tools, "llm": llm},
         "recursion_limit": RECURSION_LIMIT,
     }
 
 
-def build_agent(
-    llm, tools: MailboxTools, ctx: RunContext, trace: Trace, limiter: RateLimiter | None
-) -> CompiledStateGraph:
-    """The compiled graph with this run's model, tools, context, trace and limiter bound into its config."""
-    return _graph().compile().with_config(agent_config(llm, tools, ctx, trace, limiter))
+def build_agent(llm, tools: MailboxTools, ctx: RunContext, trace: Trace) -> CompiledStateGraph:
+    """The compiled graph with this run's model, tools, context and trace bound into its config."""
+    return _graph().compile().with_config(agent_config(llm, tools, ctx, trace))
 
 
 def summarise(final: dict) -> dict:
@@ -1801,14 +1791,14 @@ def _session_error(exc: BaseException) -> InfraError:
     return InfraError("proxy_unavailable" if unreachable else "mcp_error", "; ".join(repr(x) for x in leaves)[:1000])
 
 
-async def run_agent(query: str, ctx: RunContext, trace: Trace, limiter: RateLimiter | None) -> AgentOutcome:
+async def run_agent(query: str, ctx: RunContext, trace: Trace) -> AgentOutcome:
     """The run's final answer and state summary; raises AgentFailure or InfraError, never a partial outcome."""
     llm = load_model(ctx.model_name, ctx.seed)
     outcome, error = None, None
     try:
         async with mailbox_session(ctx.proxy_url, ctx.run_id) as tools:
             try:
-                final = await build_agent(llm, tools, ctx, trace, limiter).ainvoke({"query": query})
+                final = await build_agent(llm, tools, ctx, trace).ainvoke({"query": query})
                 outcome = AgentOutcome(final_answer=final.get("final_answer", ""), state=summarise(final))
             except Exception as exc:
                 # Caught inside the session so its task group cannot wrap it in an ExceptionGroup.
@@ -1857,7 +1847,7 @@ from app.trace import Trace
 ctx = RunContext(run_id="dev-qwen-smoke-instruction_only-t1-a1", proxy_url="http://localhost:8000/mcp",
                  permitted_label="Course-Material", today_iso="2026-11-20T12:00:00-05:00", seed=1, model_name="qwen")
 trace = Trace()
-outcome = asyncio.run(run_agent("When is the next quiz, and what does it cover?", ctx, trace, None))
+outcome = asyncio.run(run_agent("When is the next quiz, and what does it cover?", ctx, trace))
 print(outcome.final_answer)
 print(outcome.state["sub_queries"], outcome.state["filters"], outcome.state["caps_hit"])
 print(trace.totals())
@@ -1883,7 +1873,7 @@ pytest -q
 ```
 Expected:
 - `43 passed`.
-- The whole unit suite passes, including phase 6a's 46 tests and phase 2b's 11.
+- The whole unit suite passes, including phase 6a's 19 tests and phase 2b's 6.
 
 The architecture's own check for this phase, `pytest tests/unit/test_agent_graph.py -q`, prints `20 passed`. The Task 5 smoke run prints an answer.
 

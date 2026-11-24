@@ -499,7 +499,7 @@ WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/proxy-contract-$MODE.XXXXXX")"
 MAILBOX_PID=""
 PROXY_PID=""
 
-# Same formula as the Docker build (phase 10), so the marker name matches /harness/info.
+# Same formula as the Docker build (phase 10), so the tested and the recorded proxy_version agree.
 if [[ -z "${PROXY_VERSION:-}" ]]; then
   sha="$(git log -1 --format=%h -- proxy 2>/dev/null || true)"
   if [[ -z "$sha" ]]; then
@@ -1788,7 +1788,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** GET /harness/info, which the runner checks before every run. */
+/** GET /harness/info, which the runner checks before each batch. */
 @RestController
 public class HarnessInfoController {
 

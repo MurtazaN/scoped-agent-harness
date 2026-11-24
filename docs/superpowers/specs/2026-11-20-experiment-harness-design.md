@@ -5,6 +5,12 @@
 - **Source of truth:** `FP2/FP2.tex`, Section 4 (Method). This design implements that section. Every deviation is listed in section 11 so it can go into the FP3 report's "Changes Since FP2" section.
 - **Status update:** approved by the team on 2026-11-22.
 - **Deadline:** the FP3 harness submission is due on Tuesday 2026-12-01, extended from 2026-11-24. The final submission is due on 2026-12-14.
+- **Simplified on 2026-11-24:** the team removed these requirements as over-engineering. Where a section below still asks for one of them, this list wins.
+  1. Section 6.3: the client-side rate limiter, the handling of daily and per-minute 429s, the context guard, the structured-output retries, the decoding record, and the Ollama version, digest and parameter checks. The graph caps stay.
+  2. Section 6.4: the per-run preflight (now once per batch, checking each proxy's mode and permitted label), the contract-pass marker, the Gemini model-version stop, the machine ID, the prompt hash, the proxy-log hash and the integrity check's effect on the run status. A command now runs each unfinished run at most once and stops after 3 infra errors in a row.
+  3. Section 6.5: Wilson intervals, the judge's retries and the judge digest.
+  4. Section 8: the `HARNESS_MACHINE` setting.
+  5. What still holds the factors constant: the shared seed, the fixed run order, one Modelfile, `harness_commit` and `proxy_version` in every record, the model versions listed in `summary.md`, and the contract suite run by hand in both modes before the pilot and before the counted runs.
 
 ## 1. Intent
 

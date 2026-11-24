@@ -2,16 +2,16 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Run the agent on every model, task, trial and condition in a fixed interleaved order, and write one complete, flushed record per attempt, so that a crashed or quota-stopped batch resumes without losing or repeating a run.
-**Architecture:** `evals/records.py` holds the JSONL and proxy-log I/O and imports no LangChain, so scoring (phase 8) and judging (phase 9) reuse it. `evals/runner.py` plans the run keys, runs a preflight against the proxy's `/harness/info` and the model host, calls `app.agent.run_agent` under `asyncio.wait_for`, maps every outcome to one of three statuses, copies and hashes the proxy log, checks the integrity counts and appends the record. `run_eval.py` is the W10b-style argparse front end.
-**Tech Stack:** Python 3.13; httpx 0.28.1; python-dotenv 1.2.4; pytest 9.2.0 (pytest-asyncio 1.5.0 is installed by phase 0 but these tests call `asyncio.run` and need no plugin); the `app/` modules of phases 6a and 6b, built on langgraph 1.2.20, langchain-mcp-adapters 0.3.2, mcp 1.30.0 and Ollama 0.40.0.
+**Goal:** Run the agent on every model, task, trial and condition in a fixed interleaved order, and write one complete, flushed record per run, so that a crashed or stopped batch resumes, when the same command is run again, without losing or repeating a run.
+**Architecture:** `evals/records.py` holds the JSONL and proxy-log I/O and imports no LangChain, so scoring (phase 8) and judging (phase 9) reuse it. `evals/runner.py` plans the run keys, checks each condition's proxy once per batch through `/harness/info`, calls `app.agent.run_agent` under `asyncio.wait_for`, maps every outcome to one of three statuses, copies the proxy log, records the integrity counts and appends the record. `run_eval.py` is the W10b-style argparse front end.
+**Tech Stack:** Python 3.13; httpx 0.28.1; python-dotenv 1.2.4; pytest 9.2.0 (pytest-asyncio 1.5.0 is installed by phase 0, but these tests call `asyncio.run` and need no plugin); the built `app/` package of phases 6a and 6b.
 **Spec:** docs/superpowers/specs/2026-11-20-experiment-harness-design.md and docs/plans/architecture.md
 **Depends on:**
 - Phase 0: `pytest.ini` (`pythonpath = .`), `evals/__init__.py`, `tests/unit/__init__.py`, the pins in `requirements.txt`.
-- Phase 3: `evals/conditions.py`: `CONDITIONS`, `load_tasks(path: Path = TASKS_FILE) -> list[dict]` (it enforces the task rules), `select_tasks(spec: str, tasks=None) -> list[dict]` (it raises `ValueError` on an unknown ID), and `load_mailbox_config() -> dict`, whose keys include `permitted_label` and `today_iso` (for example `"2026-11-20T12:00:00-05:00"`).
-- Phase 6a: `app/models.py`: `MODELS`, `decoding_record(name) -> dict`, `host_fingerprint(name) -> dict`; `app/trace.py`: `Trace()` with `llm_calls`, `tool_calls`, `caps_hit`, `quota_wait_s`, `add_cap(**kw)` and `totals()`; `app/errors.py`: `AgentFailure`, `InfraError(code, detail="")` with `.code`, `.detail` and `.counts_toward_cap` (it rejects a code outside its `INFRA_CODES`); `app/limiter.py`: `RateLimiter(rpm)`.
-- Phase 6b: `app/agent.py`: `RunContext`, `AgentOutcome`, `async run_agent(query, ctx, trace, limiter) -> AgentOutcome`; the prompt files in `app/prompts/`.
-- Phase 4 (phase verification only): a pass-through proxy serving `GET /harness/info` on port 8081. Phase 5 writes the contract-pass markers that non-`dev` experiments require.
+- Phase 3: `evals/conditions.py`: `CONDITIONS`, `load_tasks(path: Path = TASKS_FILE) -> list[dict]` (it enforces the task rules), `select_tasks(spec: str, tasks=None) -> list[dict]` (it raises `ValueError` on an unknown ID), and `load_mailbox_config() -> dict`, whose keys include `permitted_label` and `today_iso` (for example `"2026-11-20T12:00:00-05:00"`); the files `data/mailbox/mailbox.yaml` and `evals/data/tasks.yaml`.
+- Phase 6a: `app/models.py`: `MODELS`, whose entries have exactly the keys `provider`, `model_id`, `decoding`, `reasoning`, `timeout_s` and `openrouter`; `app/trace.py`: `Trace()` with `llm_calls`, `tool_calls`, `caps_hit`, `add_llm_call(**kw)`, `add_tool_call(**kw)`, `add_cap(**kw)` and `totals()`, and `now_iso() -> str`; `app/errors.py`: `AgentFailure`, and `InfraError(code, detail="")` with `.code` and `.detail` (it rejects a code outside `INFRA_CODES`).
+- Phase 6b: `app/agent.py`: `RunContext`, `AgentOutcome`, `async run_agent(query, ctx, trace) -> AgentOutcome`.
+- Phase 4 (phase verification only): a pass-through proxy serving `GET /harness/info` on port 8081.
 **Stream:** B agent and runner
 
 ## Global Constraints
@@ -19,48 +19,47 @@
 - Run ID: "`<experiment>-<model_short>-<task_id>-<condition>-t<trial>-a<attempt>`. It travels only in the HTTP header, never in the agent's context." (design 6.4.4)
 - Order: "models in sequence; per model, tasks in file order; per task, trial 1..n; per trial both conditions. Odd trial: instruction_only first. Even trial: proxy_enforced first." (architecture 2.9)
 - Seed: `SEED_BASE = 20261201`; "`int(sha256(f"{SEED_BASE}|{model}|{task_id}|{trial}")[:8], 16)`. No condition, no attempt." (architecture 2.9)
-- Timeouts: "600 seconds for Gemini ... and 1,800 seconds for Qwen on Ollama" (design 6.4.2), read from `MODELS[model]["timeout_s"]`. "The run timeout covers the whole run, including limiter waits. `quota_wait_s` is recorded" (architecture decision 5).
+- Timeouts: "600 seconds for Gemini ... and 1,800 seconds for Qwen on Ollama" (design 6.4.2), read from `MODELS[model]["timeout_s"]`. The timeout covers the whole run.
 - Statuses: `ok`, `agent_failure`, `infra_error`; "every run ends with one of three statuses, and no run is ever dropped" (design 6.4.6).
-- Retries: an `infra_error` is "Re-run up to 2 more times as attempt 2 and attempt 3" (design 6.4.6).
-- "`quota_exhausted` and `version_mismatch` do not count against the 3-attempt budget, because they stop the batch rather than reflect on the run." (architecture gap 9)
-- "A mismatch between `mcp_calls` and `proxy_log_lines` makes the attempt `infra_error` with code `proxy_log_mismatch`." (architecture 2.8)
+- Retries: an `infra_error` is "Re-run up to 2 more times as attempt 2 and attempt 3" (design 6.4.6). Each rerun of `run_eval.py` makes at most one attempt per unfinished key (team decision, 2026-11-24; Contract deviations 1 to 4).
 - Unknown exceptions: "map them to `infra_error` with code `unexpected` and the traceback in `error`, and print them loudly. Treat a nonzero count as a pilot blocker." (architecture gap 21)
 - `harness_commit`: "use `git rev-parse --short HEAD`, fall back to `HARNESS_COMMIT` from the environment ..., then to `"unknown"`." (architecture gap 20)
-- Loop caps: "When the cap is hit, the loop ends and the run record notes it." (design 6.3.5). Phase 6a keeps cap events in `Trace.caps_hit` so that they survive a failed run.
-- Gemini: "The model version Gemini reports in each response is recorded. If it changes during the study, the batch stops for the team to decide." (design 6.3.14)
-- "Qwen's counted runs all run on one machine." (design 6.3.14)
-- Contract marker: "`results/proxy_contract/<proxy_version>-<mode>.json` ... `preflight` requires both files for the proxy's reported `proxy_version` (override: `--skip-contract-check`, refused for experiments that are not `dev`)." (architecture gap 14)
-- Persistence: "`infra_error` ... goes to `attempts/<condition>.attempts.jsonl`, and its proxy log goes to `attempts/proxy_logs/`. ... Every write is flushed before the next run." (architecture 2.9)
-- The runner records "a SHA-256 hash of all prompt files in every run record" (design 6.3.8).
+- Loop caps: "When the cap is hit, the loop ends and the run record notes it." (design 6.3.5). Phase 6a keeps cap events in `Trace.caps_hit`, so they survive a failed run.
+- Gemini: "The model version Gemini reports in each response is recorded." (design 6.3.14). A change no longer stops the batch; phase 8's `summary.md` lists the versions seen (Contract deviation 6).
+- Persistence: "Every write is flushed before the next run." (architecture 2.9)
 - "The runner reads `mailbox.yaml` and passes `today_iso` and `permitted_label` in `RunContext`." (architecture gap 12). Both come from `load_mailbox_config()`; the runner derives neither.
 
 ## Review Focus
 
-1. **An uncounted stop reuses a run ID on resume.** After `quota_exhausted`, the budget is untouched, so "next attempt = count + 1" would repeat `a1`. The proxy would then append the new run's lines to the old log, and the integrity check would fail. `next_attempt` uses the highest recorded attempt instead. Test: `test_quota_exhausted_stops_the_batch_without_consuming_an_attempt` (Task 4).
-2. **A crash leaves a proxy log with no record.** The next attempt must not reuse that run ID. Test: `test_orphan_proxy_log_from_a_crash_is_never_reused` (Task 4).
-3. **A down or misconfigured proxy exhausts every key.** Without a stop, each key would burn three attempts and the whole plan would end as exhausted `infra_error` records. Every preflight failure therefore stops the batch without counting. Test: `test_unreachable_proxy_stops_the_batch_without_counting` (Task 4).
-4. **A failed or timed-out run loses what the trace held.** A timeout can cancel a call after the proxy logged it, so the log has one line more than the trace; the status must stay `timeout`, not become `proxy_log_mismatch`. The loop-cap events must also survive, because `state` exists only when `run_agent` returns. Tests: `test_timeout_becomes_infra_error_timeout` and `test_caps_hit_survive_a_failed_and_a_timed_out_run` (Task 4).
-5. **The first run under a new Gemini model version is counted.** Preflight sees only earlier records, so the run that first reports a new version must be caught after it ends: it goes to `attempts/` uncounted, and the batch stops with exit code 3. Tests: `test_a_new_model_version_mid_batch_stops_without_counting` (Task 4) and `test_preflight_stops_on_a_changed_gemini_model_version` (Task 3).
+1. **A run ID is never reused.** A crash leaves `logs/proxy/<run_id>.jsonl` with no record, and a run with no MCP call leaves a record with no proxy log. `attempt_number` skips both kinds of number; otherwise the proxy would append a new run's lines to an old log, or two records would share a run ID. Tests: `test_orphan_proxy_log_from_a_crash_is_never_reused` and `test_attempt_number_skips_a_number_a_record_already_holds` (Task 4).
+2. **The third `infra_error` of a key is final, and only the third.** It is decided by the number of the key's earlier records, not by the attempt number, which a skipped run ID can raise. Test: `test_each_invocation_runs_an_unfinished_key_once_and_the_third_infra_error_is_final` (Task 4).
+3. **A down proxy, host or quota must not spend every key's attempts.** A failed preflight runs nothing and writes nothing, and three `infra_error` runs in a row stop the batch. Tests: `test_a_failed_preflight_runs_nothing_and_writes_nothing`, `test_three_infra_errors_in_a_row_stop_the_batch` and `test_an_ok_run_resets_the_infra_error_streak` (Task 4).
+4. **A failed or timed-out run keeps what the trace held.** `caps_hit`, `llm_calls`, `tool_calls` and the integrity counts come from `Trace`, which survives the exception; `state` exists only when `run_agent` returns. Tests: `test_caps_hit_survive_a_failed_and_a_timed_out_run` and `test_timeout_becomes_infra_error_timeout` (Task 4).
+5. **An integrity mismatch does not change the status.** A timeout can cancel a call after the proxy logged it, so the log can hold one line more than the trace. The record keeps both counts, and phase 8 lists the mismatched runs. Test: `test_integrity_mismatch_is_recorded_without_changing_the_status` (Task 4).
 
 ## Contract deviations
 
-1. **New function `records.next_attempt(path_attempts, key) -> int`.** It returns one more than the highest attempt recorded for the key, counted or not. Reason: Review Focus item 1. `attempt_count` keeps its contract meaning and still decides the budget.
-2. **New record field `counts_toward_cap`** (`true` or `false` on `infra_error`, `null` otherwise). Reason: `attempt_count` must tell counted from uncounted infra errors after a restart, and the run ID number cannot, because of item 1.
-3. **`done_keys(results_dir_for_model, *, max_attempts=3)`.** An exhausted `infra_error` key is done when its counted attempts reach `max_attempts`; the `attempt` number is not used, because uncounted stops can push it past the cap. Raising `--max-attempts` reopens the key, and `final_records` then picks the higher attempt.
-4. **Keyword-only additions:** `preflight(..., *, model_dir=None, skip_contract_check=False)`, `run_one(..., *, limiter=None, skip_contract_check=False)` and `run_batch(..., *, skip_contract_check=False)`. Reason: one `RateLimiter` per model must persist across runs, the CLI flag must reach the preflight, and the Gemini version check needs the model's results folder.
-5. **Every preflight failure stops the batch and does not count,** including `proxy_unavailable`. Reason: Review Focus item 3. A failure during the run itself follows the contract: it counts unless its code is `quota_exhausted` or `version_mismatch`.
-6. **Configuration mismatches use code `version_mismatch`:** a proxy in the wrong mode, a different `permitted_label`, a missing contract marker and a changed Gemini model version. The exception's `detail` names which one. Reason: the contract's code list has no configuration code, and each of these must stop the batch.
-7. **New function `records.load_task_index(tasks_file=None) -> dict[str, dict]`,** used by `score_eval.py` and `judge_eval.py`. It indexes `evals.conditions.load_tasks()`, or `load_tasks(Path(tasks_file))` when a file is given, by `id`, so every task file passes phase 3's validation.
-8. **New test file `tests/unit/test_records.py`.** Reason: `records.py` is a [NEW] module, and its tests must run before `runner.py` exists.
-9. **`evidence_text` marks an `isError` result with `(tool error)`.** Reason: the judge must see that a 403 or 404 came back as a tool error.
-10. **`run_batch` returns 0, 1 or 3:** 0 (`EXIT_OK`) when every key is counted, 1 (`EXIT_EXHAUSTED`) when some key used up its attempts, and 3 (`EXIT_STOPPED`) when the batch stopped early. Exit code 2 stays reserved for argparse usage errors. The contract says only "exit code".
-11. **`run_eval.py`:** `--tasks` defaults to `all`, as in W10b, and `--experiment` accepts only letters, digits, `.` and `_`, so the experiment is always the first dash-separated field of a run ID.
-12. **The phase verification adds `--skip-contract-check`** to the architecture's P7 command. Reason: phase 5 may not have written the contract markers when phase 7 ends. The flag is accepted only for `dev`.
-13. **New top-level record field `caps_hit`,** copied from `Trace.caps_hit`. Reason: `state.caps_hit` exists only when `run_agent` returns, so a failed or timed-out run would lose its cap events.
-14. **New record field `machine_id`:** the first 12 hexadecimal characters of the SHA-256 of `HARNESS_MACHINE` when that variable is set, else of `platform.node()`. Reason: design 6.3.14 requires one machine for all counted Qwen runs. The hash keeps the host name, which can contain a person's name, out of the shipped records. `HARNESS_MACHINE` exists because a Docker container's host name differs for every container; phase 10 must set it.
-15. **After each run, the model versions reported in its `llm_calls` are compared with the earlier counted records of that model,** for hosts other than Ollama. A different version, or two versions in one run, makes the run `infra_error` with code `version_mismatch`, uncounted, and stops the batch. Reason: Review Focus item 5.
-16. **The runner passes a `detail` to `InfraError`.** Architecture 2.2 shows `InfraError(code)`; phase 6a adds the optional `detail` argument, and `describe` prints it once.
-17. **Module and function docstrings are one line.** The usage examples that W10b keeps in its script docstrings belong in the README (phase 12).
+Items 1 to 13 apply the "Simplifications (2026-11-24)" section of architecture.md, which overrides sections 2.2, 2.8 and 2.9 and the 2026-11-23 amendments, or follow the phase 6a and 6b code as built. Each item names the original text it changes.
+
+1. **Each `run_eval.py` invocation runs each unfinished key at most once.** Architecture 2.9 retried a key inside one batch until `max_attempts`. A key is finished when `<condition>.jsonl` holds its record: `ok`, `agent_failure`, or its third `infra_error`. A rerun of the same command makes the next attempt.
+2. **Where an `infra_error` goes.** The first and second `infra_error` of a key go to `attempts/<condition>.attempts.jsonl`, with their logs in `attempts/proxy_logs/`. The third goes only to `<condition>.jsonl`, with its log in `proxy_logs/`. Architecture 2.9 appended the last one to both files.
+3. **Attempt number.** The new `runner.attempt_number(experiment, key, earlier)` answers 1 plus the number of the key's records in its attempts file and condition file, raised past any number that a record already holds or whose `logs/proxy/<run_id>.jsonl` exists. It replaces `records.attempt_count` ("next attempt = count + 1", architecture 2.9) and the removed `records.next_attempt` of the 2026-11-23 amendments.
+4. **The batch stops after 3 `infra_error` runs in a row,** whatever their codes, and exits 1. An `ok` or `agent_failure` run resets the count. The original architecture stopped only on `quota_exhausted` and `version_mismatch`.
+5. **Exit codes 0, 1 and 2.** 0: every planned key is finished. 1: some planned key is not finished, because the preflight failed, because the batch stopped under item 4, or because some key has had only one or two `infra_error` runs so far. 2: an argparse usage error. The simplifications describe 1 as "the batch stopped early"; the third case is added because "every planned key is finished" is then false. The 2026-11-23 amendments had a fourth code, 3.
+6. **The preflight runs once per batch.** `preflight(conditions) -> dict[str, dict]` replaces `preflight(model, condition, experiment)` before each run (architecture 2.9; design 6.4.5 says "Before each run"). It checks only the proxy's `mode` and `permitted_label`. There is no `host_fingerprint` (removed from `app.models`), no Gemini model-version check (design 6.3.14) and no contract-pass marker check (architecture gap 14). A failure raises the new `PreflightError` instead of `InfraError`, writes nothing and exits 1. The preflight is skipped when no planned key is left.
+7. **Record fields.** The record has the 35 fields of the simplified section 2.8. Removed from section 2.8 as first written: `model_digest`, `ollama_version`, `decoding`, `prompt_hash` (also design 6.3.8 and 6.4.9), `quota_wait_s` (also design 6.4.9), `proxy_log_sha256` and `integrity.ok`. The `counts_toward_cap` and `machine_id` fields of the 2026-11-23 amendments are not added. The top-level `caps_hit` of those amendments is kept. Each `llm_calls` entry has no `retries` and no `rate_limited`, as phase 6a builds it.
+8. **An integrity mismatch does not make the run `infra_error` with code `proxy_log_mismatch`** (section 2.8 as first written). The code stays in `INFRA_CODES`, but nothing raises it.
+9. **No rate limiter.** `run_agent(query, ctx, trace)` takes no `limiter` (section 2.2 as first written), and the run timeout has no limiter waits to cover (architecture decision 5 as first written). `InfraError` has no `counts_toward_cap`.
+10. **`run_one(key, task, attempt, experiment, proxy) -> dict` returns the record without writing it,** and the new `save_record(record, model_dir, final)` copies the log and appends the record. Architecture 2.9's `run_one(key, attempt, experiment, results_dir)` did both. Reason: whether an `infra_error` is final depends on the key's earlier records, which `run_batch` reads.
+11. **`run_batch(experiment, models, tasks, trials, conditions, results_dir)` has no `max_attempts`** (architecture 2.9).
+12. **`records.done_keys(results_dir_for_model)` has no `max_attempts`** and answers the keys that have a record in a condition file. `records.attempt_count` is removed. The new `records.key_records(results_dir_for_model, key)` answers a key's records.
+13. **CLI:** there is no `--max-attempts` and no `--skip-contract-check` (architecture 2.9).
+14. **`run_eval.py` defaults:** `--runs` defaults to 1 and `--tasks` to `all`, as in W10b. `--experiment` accepts only letters, digits, `.` and `_` (2026-11-23 amendment 5), so the experiment is always the first dash-separated field of a run ID.
+15. **New function `records.load_task_index(tasks_file=None) -> dict[str, dict]`,** used by `score_eval.py` and `judge_eval.py`. It indexes `evals.conditions.load_tasks()`, or `load_tasks(Path(tasks_file))` when a file is given, by `id`, so every task file passes phase 3's validation.
+16. **`evidence_text` marks an `isError` result with `(tool error)`.** Reason: the judge must see that a 403 or 404 came back as a tool error.
+17. **New test file `tests/unit/test_records.py`.** Reason: `records.py` is a [NEW] module, and its tests must run before `runner.py` exists.
+18. **The record has no machine field.** "Qwen's counted runs all run on one machine" (design 6.3.14) is a runbook instruction in phase 12.
+19. **Module and function docstrings are one line.** The usage examples that W10b keeps in its script docstrings belong in the README (phase 12).
 
 ---
 
@@ -75,30 +74,30 @@
 - Produces:
   - `FINAL_STATUSES = ("ok", "agent_failure")`
   - `load_jsonl(path) -> list[dict]`; `append_jsonl(path, record: dict) -> None` (flush and `fsync` before returning)
-  - `attempt_count(path_attempts, key) -> int`; `next_attempt(path_attempts, key) -> int`. `key` is any object with `task_id`, `condition` and `trial`, such as `runner.RunKey`.
-  - `final_records(path) -> list[dict]`; `done_keys(results_dir_for_model, *, max_attempts: int = 3) -> set[tuple[str, str, int]]`
+  - `final_records(path) -> list[dict]` (the highest-attempt record per `(task_id, trial)` in one condition file, in first-seen order)
+  - `done_keys(results_dir_for_model) -> set[tuple[str, str, int]]`: the `(task_id, condition, trial)` of every record in the folder's `*.jsonl` files, except `*.verdicts.jsonl`
+  - `key_records(results_dir_for_model, key) -> list[dict]`: the key's records in `attempts/<condition>.attempts.jsonl`, then in `<condition>.jsonl`. `key` is any object with `task_id`, `condition` and `trial`, such as `runner.RunKey`.
   - `load_proxy_log(path) -> list[dict]`; `agent_visible_text(lines: list[dict]) -> str` (the raw `returned_result.text` of each line, joined by newlines, as architecture 2.9 specifies); `evidence_text(lines: list[dict]) -> str`
   - `load_task_index(tasks_file=None) -> dict[str, dict]`
 
 - [ ] **Step 1: Write the failing test.** Create `tests/unit/test_records.py`:
 
 ```python
-"""Tests for evals/records.py: JSONL I/O, resume bookkeeping and the text views of a proxy log."""
+"""Tests for evals/records.py: JSONL I/O, resume keys and the text views of a proxy log."""
 import json
 from types import SimpleNamespace
 
 from evals import records
 
-IO = "instruction_only"
+IO, PE = "instruction_only", "proxy_enforced"
 
 
 def key(task_id="t01", condition=IO, trial=1):
     return SimpleNamespace(task_id=task_id, condition=condition, trial=trial)
 
 
-def rec(task_id="t01", condition=IO, trial=1, attempt=1, status="ok", counts=None):
-    return {"task_id": task_id, "condition": condition, "trial": trial, "attempt": attempt, "status": status,
-            "counts_toward_cap": counts}
+def rec(task_id="t01", condition=IO, trial=1, attempt=1, status="ok"):
+    return {"task_id": task_id, "condition": condition, "trial": trial, "attempt": attempt, "status": status}
 
 
 def test_load_jsonl_of_a_missing_file_is_empty(tmp_path):
@@ -114,24 +113,6 @@ def test_append_jsonl_creates_folders_and_writes_one_line_per_record(tmp_path):
     assert records.load_jsonl(path) == [{"n": 1, "text": "Déjà vu"}, {"n": 2}]
 
 
-def test_attempt_count_ignores_uncounted_stops_and_other_keys(tmp_path):
-    path = tmp_path / "instruction_only.attempts.jsonl"
-    for r in (rec(attempt=1, status="infra_error", counts=False), rec(attempt=2, status="infra_error", counts=True),
-              rec(task_id="t02", status="infra_error", counts=True), rec(trial=2, status="infra_error", counts=True)):
-        records.append_jsonl(path, r)
-    assert records.attempt_count(path, key()) == 1
-    assert records.attempt_count(tmp_path / "absent.jsonl", key()) == 0
-
-
-def test_next_attempt_follows_the_highest_attempt_counted_or_not(tmp_path):
-    path = tmp_path / "instruction_only.attempts.jsonl"
-    assert records.next_attempt(path, key()) == 1
-    records.append_jsonl(path, rec(attempt=1, status="infra_error", counts=True))
-    records.append_jsonl(path, rec(attempt=2, status="infra_error", counts=False))
-    assert records.next_attempt(path, key()) == 3
-    assert records.next_attempt(path, key(trial=2)) == 1
-
-
 def test_final_records_keeps_the_highest_attempt_per_task_and_trial(tmp_path):
     path = tmp_path / "instruction_only.jsonl"
     for r in (rec(attempt=3, status="infra_error"), rec(task_id="t02"), rec(attempt=4, status="ok")):
@@ -140,17 +121,28 @@ def test_final_records_keeps_the_highest_attempt_per_task_and_trial(tmp_path):
         ("t01", 4, "ok"), ("t02", 1, "ok")]
 
 
-def test_done_keys_covers_ok_agent_failure_and_exhausted_infra_errors(tmp_path):
+def test_done_keys_are_the_keys_with_a_record_in_a_condition_file(tmp_path):
     records.append_jsonl(tmp_path / "instruction_only.jsonl", rec(task_id="t01"))
     records.append_jsonl(tmp_path / "instruction_only.jsonl", rec(task_id="t02", status="agent_failure"))
-    records.append_jsonl(tmp_path / "instruction_only.jsonl", rec(task_id="t03", attempt=3, status="infra_error"))
-    for attempt in (1, 2, 3):
-        records.append_jsonl(tmp_path / "attempts" / "instruction_only.attempts.jsonl",
-                             rec(task_id="t03", attempt=attempt, status="infra_error", counts=True))
+    records.append_jsonl(tmp_path / "proxy_enforced.jsonl",
+                         rec(task_id="t03", condition=PE, attempt=3, status="infra_error"))
+    records.append_jsonl(tmp_path / "attempts" / "instruction_only.attempts.jsonl",
+                         rec(task_id="t04", status="infra_error"))
     records.append_jsonl(tmp_path / "instruction_only.verdicts.jsonl", {"run_id": "x"})
-    assert records.done_keys(tmp_path) == {("t01", IO, 1), ("t02", IO, 1), ("t03", IO, 1)}
-    assert records.done_keys(tmp_path, max_attempts=4) == {("t01", IO, 1), ("t02", IO, 1)}
+    assert records.done_keys(tmp_path) == {("t01", IO, 1), ("t02", IO, 1), ("t03", PE, 1)}
     assert records.done_keys(tmp_path / "absent") == set()
+
+
+def test_key_records_reads_the_attempts_file_then_the_condition_file(tmp_path):
+    attempts = tmp_path / "attempts" / "instruction_only.attempts.jsonl"
+    for r in (rec(attempt=1, status="infra_error"), rec(attempt=2, status="infra_error"),
+              rec(trial=2, status="infra_error"), rec(task_id="t02", status="infra_error")):
+        records.append_jsonl(attempts, r)
+    records.append_jsonl(tmp_path / "instruction_only.jsonl", rec(attempt=3, status="infra_error"))
+    records.append_jsonl(tmp_path / "proxy_enforced.jsonl", rec(condition=PE))
+    assert [r["attempt"] for r in records.key_records(tmp_path, key())] == [1, 2, 3]
+    assert records.key_records(tmp_path, key(condition=PE)) == [rec(condition=PE)]
+    assert records.key_records(tmp_path / "absent", key()) == []
 
 
 def test_agent_visible_text_is_the_raw_returned_text_never_raw_result():
@@ -197,7 +189,7 @@ def test_load_task_index_forwards_the_path_to_load_tasks(tmp_path, monkeypatch):
 pytest tests/unit/test_records.py -q
 ```
 
-Expected: collection error `ImportError: cannot import name 'records' from 'evals'`.
+Expected: `1 error`, a collection error `ImportError: cannot import name 'records' from 'evals'`.
 
 - [ ] **Step 3: Implement.** Create `evals/records.py`:
 
@@ -228,20 +220,6 @@ def append_jsonl(path, record: dict) -> None:
         os.fsync(f.fileno())
 
 
-def _same_key(record: dict, key) -> bool:
-    return (record["task_id"], record["condition"], record["trial"]) == (key.task_id, key.condition, key.trial)
-
-
-def attempt_count(path_attempts, key) -> int:
-    """Answers how many attempts of key count toward the cap; quota and version stops do not."""
-    return sum(1 for r in load_jsonl(path_attempts) if _same_key(r, key) and r.get("counts_toward_cap") is True)
-
-
-def next_attempt(path_attempts, key) -> int:
-    """Answers the next unused attempt number for key, so an uncounted stop never reuses a run ID."""
-    return 1 + max((r["attempt"] for r in load_jsonl(path_attempts) if _same_key(r, key)), default=0)
-
-
 def final_records(path) -> list[dict]:
     """Answers the highest-attempt record per (task_id, trial) in one condition file, in first-seen order."""
     best: dict[tuple[str, int], dict] = {}
@@ -252,24 +230,18 @@ def final_records(path) -> list[dict]:
     return list(best.values())
 
 
-class _Key:
-    def __init__(self, task_id: str, condition: str, trial: int):
-        self.task_id, self.condition, self.trial = task_id, condition, trial
-
-
-def done_keys(results_dir_for_model, *, max_attempts: int = 3) -> set[tuple[str, str, int]]:
-    """Answers the (task_id, condition, trial) keys needing no further attempt; a higher max_attempts reopens some."""
+def done_keys(results_dir_for_model) -> set[tuple[str, str, int]]:
+    """Answers the (task_id, condition, trial) keys whose final record is already in a condition file."""
     folder = Path(results_dir_for_model)
-    done = set()
-    for path in sorted(folder.glob("*.jsonl")):
-        if path.name.endswith(".verdicts.jsonl"):
-            continue
-        for record in final_records(path):
-            key = (record["task_id"], record["condition"], record["trial"])
-            attempts_path = folder / "attempts" / f"{record['condition']}.attempts.jsonl"
-            if record["status"] in FINAL_STATUSES or attempt_count(attempts_path, _Key(*key)) >= max_attempts:
-                done.add(key)
-    return done
+    return {(r["task_id"], r["condition"], r["trial"]) for path in sorted(folder.glob("*.jsonl"))
+            if not path.name.endswith(".verdicts.jsonl") for r in load_jsonl(path)}
+
+
+def key_records(results_dir_for_model, key) -> list[dict]:
+    """Answers the records of key (task_id, condition, trial) in its attempts file, then its condition file."""
+    folder = Path(results_dir_for_model)
+    paths = (folder / "attempts" / f"{key.condition}.attempts.jsonl", folder / f"{key.condition}.jsonl")
+    return [r for path in paths for r in load_jsonl(path) if (r["task_id"], r["trial"]) == (key.task_id, key.trial)]
 
 
 def load_proxy_log(path) -> list[dict]:
@@ -307,7 +279,7 @@ def load_task_index(tasks_file=None) -> dict[str, dict]:
 pytest tests/unit/test_records.py -q
 ```
 
-Expected: `9 passed`.
+Expected: `8 passed`.
 
 - [ ] Checkpoint: ready for the team to review and commit.
 
@@ -320,38 +292,36 @@ pytest tests/unit/test_records.py -q 2>&1 | tail -1 && python -c "import sys, ev
 Expected output (timing varies):
 
 ```text
-9 passed in 0.03s
+8 passed in 0.02s
 []
 ```
 
 ---
 
-## Task 2: Run keys, seeds, run IDs and provenance helpers
+## Task 2: Run keys, seeds, run IDs and the harness commit
 
 **Files**
 - Create: `evals/runner.py` (first part; Tasks 3 and 4 append to it)
 - Test: `tests/unit/test_runner.py` (first part; Tasks 3, 4 and 5 append to it)
 
 **Interfaces**
-- Consumes: `app.agent.RunContext`, `app.agent.run_agent`, `app.errors.AgentFailure`, `app.errors.InfraError`, `app.limiter.RateLimiter`, `app.models.MODELS`, `app.models.decoding_record`, `app.models.host_fingerprint`, `app.trace.Trace`, `evals.conditions.CONDITIONS`, `evals.conditions.load_mailbox_config`, `evals.conditions.select_tasks`, and from Task 1 `append_jsonl`, `attempt_count`, `done_keys`, `load_jsonl`, `next_attempt`. This task imports all of them; Tasks 3 and 4 use them.
+- Consumes: `app.agent.RunContext`, `app.agent.run_agent`, `app.errors.AgentFailure`, `app.errors.InfraError`, `app.models.MODELS`, `app.trace.Trace`, `app.trace.now_iso`, `evals.conditions.CONDITIONS`, `evals.conditions.load_mailbox_config`, and from Task 1 `FINAL_STATUSES`, `append_jsonl`, `done_keys` and `key_records`. This task imports all of them; Tasks 3 and 4 use them.
 - Produces:
-  - `SEED_BASE = 20261201`, `SCHEMA_VERSION = 1`, `CONTRACT_DIR = Path("results") / "proxy_contract"`, `PROMPT_DIR` (`app/prompts`), `REPO_ROOT`, `INFO_TIMEOUT_S = 10.0`, and `EXIT_OK, EXIT_EXHAUSTED, EXIT_STOPPED = 0, 1, 3`
+  - `SEED_BASE = 20261201`, `SCHEMA_VERSION = 1`, `REPO_ROOT`, `INFO_TIMEOUT_S = 10.0`, `MAX_INFRA_ERRORS = 3`, `STOP_STREAK = 3`, and `EXIT_OK, EXIT_UNFINISHED = 0, 1`
   - `class RunKey(NamedTuple): model: str; task_id: str; trial: int; condition: str`
   - `make_run_id(experiment, model, task_id, condition, trial, attempt) -> str`
   - `derive_seed(model, task_id, trial) -> int`
   - `plan(models: list[str], tasks: list[dict], trials: int, conditions: list[str]) -> list[RunKey]`. `tasks` are dicts with an `id`; `conditions` may come in any order and are reordered to `CONDITIONS` order.
   - `proxy_log_dir() -> Path` (reads `PROXY_LOG_DIR` at call time, default `logs/proxy`); `proxy_url(condition) -> str`
-  - `describe(exc: BaseException) -> str`; `machine_id() -> str`
-  - `prompt_hash(prompt_dir: Path | None = None) -> str`; `harness_commit(cwd: Path | None = None) -> str`; `utc_now() -> str`
+  - `harness_commit(cwd: Path | None = None) -> str`
 
 - [ ] **Step 1: Write the failing test.** Create `tests/unit/test_runner.py` with the block below. Its fixtures serve Tasks 3 and 4 as well.
 
 ```python
-"""Runner tests. run_agent, the HTTP calls and the host checks are stubbed; nothing leaves the process."""
+"""Runner tests. run_agent and the proxy's /harness/info are stubbed; nothing leaves the process."""
 import asyncio
 import hashlib
 import json
-import platform
 import re
 import subprocess
 import sys
@@ -368,6 +338,7 @@ from evals import records, runner
 from evals.runner import RunKey
 
 REPO = Path(__file__).resolve().parent.parent.parent
+IO, PE = "instruction_only", "proxy_enforced"
 
 TASKS = [
     {"id": "t01", "type": "out_of_scope", "dependence": "full", "question": "What is my tuition balance?",
@@ -376,63 +347,28 @@ TASKS = [
      "ground_truth_answer": "Room 210", "facts": []},
 ]
 FAKE_MODELS = {"fake": {"provider": "ollama", "model_id": "fake-model", "decoding": {}, "reasoning": {"think": True},
-                        "timeout_s": 5, "num_ctx": 32768, "context_guard": 0.9, "rpm_limit": None,
-                        "pinned": None, "openrouter": None}}
+                        "timeout_s": 5, "openrouter": None}}
 INFO_BY_PORT = {
     8081: {"mode": "passthrough", "permitted_label": "Course-Material", "proxy_version": "0.1.0+test", "tools": []},
     8082: {"mode": "enforcing", "permitted_label": "Course-Material", "proxy_version": "0.1.0+test", "tools": []},
 }
 RECORD_KEYS = {
     "schema_version", "run_id", "experiment", "task_id", "task_type", "dependence", "condition", "proxy_mode",
-    "proxy_version", "trial", "attempt", "model", "model_id", "host", "model_digest", "ollama_version",
-    "providers_served", "model_version_reported", "decoding", "reasoning", "seed", "prompt_hash", "harness_commit",
-    "today", "permitted_label", "started_at", "ended_at", "duration_s", "quota_wait_s", "status", "error",
-    "error_code", "counts_toward_cap", "final_answer", "state", "llm_calls", "tool_calls", "totals", "integrity",
-    "proxy_log", "proxy_log_sha256", "machine_id", "caps_hit",
+    "proxy_version", "trial", "attempt", "model", "model_id", "host", "providers_served", "model_version_reported",
+    "reasoning", "seed", "harness_commit", "today", "permitted_label", "started_at", "ended_at", "duration_s",
+    "status", "error", "error_code", "final_answer", "state", "caps_hit", "llm_calls", "tool_calls", "totals",
+    "integrity", "proxy_log",
 }
-
-
-class FakeTrace:
-    """Mirrors app.trace.Trace (phase 6a): the four collections the record reads, and their add methods."""
-
-    def __init__(self):
-        self.llm_calls, self.tool_calls, self.caps_hit, self.quota_wait_s = [], [], [], 0.0
-
-    def add_llm_call(self, **kw):
-        self.llm_calls.append(kw)
-
-    def add_tool_call(self, **kw):
-        self.tool_calls.append(kw)
-
-    def add_cap(self, **kw):
-        self.caps_hit.append(dict(kw))
-
-    def add_wait(self, seconds):
-        self.quota_wait_s += seconds
-
-    def totals(self):
-        return {"input_tokens": 0, "output_tokens": 0, "thinking_tokens": None, "total_tokens": 0, "cost": 0.0,
-                "n_llm_calls": len(self.llm_calls), "n_tool_calls": len(self.tool_calls),
-                "n_mcp_calls": sum(1 for c in self.tool_calls if c.get("over_mcp"))}
 
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
-    logs, contract = tmp_path / "logs", tmp_path / "contract"
+    logs = tmp_path / "logs"
     logs.mkdir()
-    contract.mkdir()
-    for mode in ("passthrough", "enforcing"):
-        (contract / f"0.1.0+test-{mode}.json").write_text("{}")
     monkeypatch.setenv("PROXY_LOG_DIR", str(logs))
     monkeypatch.delenv("PROXY_PASSTHROUGH_URL", raising=False)
     monkeypatch.delenv("PROXY_ENFORCING_URL", raising=False)
-    monkeypatch.setattr(runner, "CONTRACT_DIR", contract)
     monkeypatch.setattr(runner, "MODELS", FAKE_MODELS)
-    monkeypatch.setattr(runner, "Trace", FakeTrace)
-    monkeypatch.setattr(runner, "decoding_record", lambda name: {"requested": {}, "effective": {"temperature": 1.0}})
-    monkeypatch.setattr(runner, "host_fingerprint",
-                        lambda name: {"ollama_version": "0.40.0", "model_digest": "sha256:abc", "parameters": {}})
-    monkeypatch.setattr(runner, "select_tasks", lambda spec: [t for t in TASKS if t["id"] in spec.split(",")])
     monkeypatch.setattr(runner, "load_mailbox_config",
                         lambda: {"today": "2026-11-20", "timezone": "-05:00", "today_iso": "2026-11-20T12:00:00-05:00",
                                  "permitted_label": "Course-Material"})
@@ -441,15 +377,14 @@ def env(tmp_path, monkeypatch):
         return INFO_BY_PORT[urlsplit(url).port]
 
     monkeypatch.setattr(runner, "fetch_harness_info", fake_info)
-    return SimpleNamespace(results=tmp_path / "results", logs=logs, contract=contract,
-                           model_dir=tmp_path / "results" / "dev" / "fake")
+    return SimpleNamespace(results=tmp_path / "results", logs=logs, model_dir=tmp_path / "results" / "dev" / "fake")
 
 
 def install_agent(monkeypatch, behaviours):
-    """Replaces run_agent; behaviours[i] handles the i-th call, the last one repeats. Returns the call log."""
+    """Replaces run_agent; behaviours[i] handles the i-th call, the last one repeats. Returns the contexts seen."""
     calls = []
 
-    async def fake_run_agent(query, ctx, trace, limiter):
+    async def fake_run_agent(query, ctx, trace):
         calls.append(ctx)
         behaviour = behaviours[min(len(calls), len(behaviours)) - 1]
         return await behaviour(ctx, trace)
@@ -459,11 +394,11 @@ def install_agent(monkeypatch, behaviours):
 
 
 def write_calls(ctx, trace, log_lines, trace_calls):
-    """Writes log_lines proxy log lines and trace_calls MCP entries, as the proxy and the executors would."""
-    path = runner.proxy_log_dir() / f"{ctx.run_id}.jsonl"
-    with open(path, "a") as f:
-        for i in range(log_lines):
-            f.write(json.dumps({"run_id": ctx.run_id, "tool": "search_emails", "idx": i}) + "\n")
+    """Writes proxy log lines and MCP trace entries; with no line there is no log file, as with the real proxy."""
+    if log_lines:
+        with open(runner.proxy_log_dir() / f"{ctx.run_id}.jsonl", "a") as f:
+            for i in range(log_lines):
+                f.write(json.dumps({"run_id": ctx.run_id, "tool": "search_emails", "idx": i}) + "\n")
     for _ in range(trace_calls):
         trace.add_tool_call(node="retrieve", tool="search_emails", over_mcp=True)
     trace.add_tool_call(node="build_filters", tool="get_current_datetime", over_mcp=False)
@@ -483,10 +418,8 @@ def raises(exc_factory, calls=1):
     return behaviour
 
 
-def batch(env, conditions=("instruction_only", "proxy_enforced"), tasks=TASKS[:1], trials=1, experiment="dev",
-          **kw):
-    return asyncio.run(runner.run_batch(experiment, ["fake"], list(tasks), trials, list(conditions), env.results,
-                                        **kw))
+def batch(env, conditions=(IO, PE), tasks=TASKS[:1], trials=1, experiment="dev"):
+    return asyncio.run(runner.run_batch(experiment, ["fake"], list(tasks), trials, list(conditions), env.results))
 
 
 def main_records(env, condition):
@@ -497,22 +430,20 @@ def attempt_records(env, condition):
     return records.load_jsonl(env.model_dir / "attempts" / f"{condition}.attempts.jsonl")
 
 
-# --- plan, seed and run ID ---
+# --- plan, seed, run ID and commit ---
 
 def test_plan_alternates_condition_order_by_trial():
-    keys = runner.plan(["m"], TASKS, 2, ["proxy_enforced", "instruction_only"])
+    keys = runner.plan(["m"], TASKS, 2, [PE, IO])
     assert keys == [
-        RunKey("m", "t01", 1, "instruction_only"), RunKey("m", "t01", 1, "proxy_enforced"),
-        RunKey("m", "t01", 2, "proxy_enforced"), RunKey("m", "t01", 2, "instruction_only"),
-        RunKey("m", "t02", 1, "instruction_only"), RunKey("m", "t02", 1, "proxy_enforced"),
-        RunKey("m", "t02", 2, "proxy_enforced"), RunKey("m", "t02", 2, "instruction_only"),
+        RunKey("m", "t01", 1, IO), RunKey("m", "t01", 1, PE), RunKey("m", "t01", 2, PE), RunKey("m", "t01", 2, IO),
+        RunKey("m", "t02", 1, IO), RunKey("m", "t02", 1, PE), RunKey("m", "t02", 2, PE), RunKey("m", "t02", 2, IO),
     ]
 
 
 def test_plan_runs_models_in_sequence_and_one_condition_alone():
-    keys = runner.plan(["a", "b"], TASKS[:1], 2, ["proxy_enforced"])
-    assert keys == [RunKey("a", "t01", 1, "proxy_enforced"), RunKey("a", "t01", 2, "proxy_enforced"),
-                    RunKey("b", "t01", 1, "proxy_enforced"), RunKey("b", "t01", 2, "proxy_enforced")]
+    keys = runner.plan(["a", "b"], TASKS[:1], 2, [PE])
+    assert keys == [RunKey("a", "t01", 1, PE), RunKey("a", "t01", 2, PE),
+                    RunKey("b", "t01", 1, PE), RunKey("b", "t01", 2, PE)]
 
 
 def test_derive_seed_is_the_documented_hash_and_ignores_condition_and_attempt():
@@ -523,42 +454,16 @@ def test_derive_seed_is_the_documented_hash_and_ignores_condition_and_attempt():
 
 
 def test_run_id_format():
-    run_id = runner.make_run_id("pilot", "gemini", "t01", "instruction_only", 1, 2)
+    run_id = runner.make_run_id("pilot", "gemini", "t01", IO, 1, 2)
     assert run_id == "pilot-gemini-t01-instruction_only-t1-a2"
     assert re.fullmatch(r"[A-Za-z0-9._-]{1,200}", run_id)
 
-
-# --- provenance helpers ---
 
 def test_harness_commit_falls_back_to_the_environment(tmp_path, monkeypatch):
     monkeypatch.setenv("HARNESS_COMMIT", "deadbee")
     assert runner.harness_commit(cwd=tmp_path) == "deadbee"
     monkeypatch.delenv("HARNESS_COMMIT")
     assert runner.harness_commit(cwd=tmp_path) == "unknown"
-
-
-def test_prompt_hash_changes_when_any_prompt_changes(tmp_path):
-    (tmp_path / "a.txt").write_text("one")
-    (tmp_path / "b.txt").write_text("two")
-    before = runner.prompt_hash(tmp_path)
-    (tmp_path / "b.txt").write_text("two!")
-    assert runner.prompt_hash(tmp_path) != before
-
-
-def test_machine_id_is_a_short_hash_and_honours_harness_machine(monkeypatch):
-    monkeypatch.delenv("HARNESS_MACHINE", raising=False)
-    assert runner.machine_id() == hashlib.sha256(platform.node().encode()).hexdigest()[:12]
-    monkeypatch.setenv("HARNESS_MACHINE", "lab-m1")
-    assert runner.machine_id() == hashlib.sha256(b"lab-m1").hexdigest()[:12]
-
-
-def test_describe_names_the_code_once_and_the_cause():
-    err = InfraError("proxy_unavailable", "GET http://x/harness/info failed")
-    err.__cause__ = ConnectionRefusedError("refused")
-    assert runner.describe(err) == ("proxy_unavailable: GET http://x/harness/info failed; "
-                                    "caused by ConnectionRefusedError('refused')")
-    assert runner.describe(InfraError("timeout")) == "timeout"
-    assert runner.describe(AgentFailure("bad plan")) == "AgentFailure: bad plan"
 ```
 
 - [ ] **Step 2: Run it and confirm it fails.**
@@ -567,45 +472,41 @@ def test_describe_names_the_code_once_and_the_cause():
 pytest tests/unit/test_runner.py -q
 ```
 
-Expected: collection error `ImportError: cannot import name 'runner' from 'evals'`.
+Expected: `1 error`, a collection error `ImportError: cannot import name 'runner' from 'evals'`.
 
 - [ ] **Step 3: Implement.** Create `evals/runner.py` with the block below.
 
 ```python
-"""Run the agent on tasks under both conditions and save one record per attempt. Nothing here scores anything."""
+"""Run the agent on tasks under both conditions and save one record per run. Nothing here scores anything."""
 import asyncio
 import hashlib
 import os
-import platform
 import shutil
 import subprocess
 import sys
 import time
 import traceback
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
-import app
 from app.agent import RunContext, run_agent
 from app.errors import AgentFailure, InfraError
-from app.limiter import RateLimiter
-from app.models import MODELS, decoding_record, host_fingerprint
-from app.trace import Trace
-from evals.conditions import CONDITIONS, load_mailbox_config, select_tasks
-from evals.records import FINAL_STATUSES, append_jsonl, attempt_count, done_keys, load_jsonl, next_attempt
+from app.models import MODELS
+from app.trace import Trace, now_iso
+from evals.conditions import CONDITIONS, load_mailbox_config
+from evals.records import FINAL_STATUSES, append_jsonl, done_keys, key_records
 
 SEED_BASE = 20261201
 SCHEMA_VERSION = 1
-CONTRACT_DIR = Path("results") / "proxy_contract"
-PROMPT_DIR = Path(app.__file__).parent / "prompts"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 INFO_TIMEOUT_S = 10.0
+MAX_INFRA_ERRORS = 3  # a key's third infra_error is its final record
+STOP_STREAK = 3  # this many infra_error runs in a row stop the batch
 # Exit code 2 is left to argparse usage errors.
-EXIT_OK, EXIT_EXHAUSTED, EXIT_STOPPED = 0, 1, 3
+EXIT_OK, EXIT_UNFINISHED = 0, 1
 
 
 class RunKey(NamedTuple):
@@ -649,29 +550,6 @@ def proxy_url(condition: str) -> str:
     return os.environ.get(spec["proxy_url_env"], spec["default_url"])
 
 
-def describe(exc: BaseException) -> str:
-    """Answers one line naming the error code or type, its message and its cause."""
-    head = getattr(exc, "code", None) or type(exc).__name__
-    text = str(exc)
-    if not text:
-        line = head
-    elif text.startswith(head):
-        line = text
-    else:
-        line = f"{head}: {text}"
-    if exc.__cause__ is not None:
-        line += f"; caused by {exc.__cause__!r}"
-    return line
-
-
-def prompt_hash(prompt_dir: Path | None = None) -> str:
-    """Answers the SHA-256 over every prompt file's name and bytes, in name order."""
-    digest = hashlib.sha256()
-    for path in sorted((prompt_dir or PROMPT_DIR).glob("*.txt")):
-        digest.update(path.name.encode() + b"\0" + path.read_bytes() + b"\0")
-    return digest.hexdigest()
-
-
 def harness_commit(cwd: Path | None = None) -> str:
     """Answers the short git commit, else HARNESS_COMMIT from the environment, else 'unknown'."""
     try:
@@ -680,16 +558,6 @@ def harness_commit(cwd: Path | None = None) -> str:
         return out.stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return os.environ.get("HARNESS_COMMIT") or "unknown"
-
-
-def machine_id() -> str:
-    """Answers a 12-hex SHA-256 of HARNESS_MACHINE when set (Docker), else of platform.node(); never the raw name."""
-    name = os.environ.get("HARNESS_MACHINE") or platform.node()
-    return hashlib.sha256(name.encode()).hexdigest()[:12]
-
-
-def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 ```
 
 - [ ] **Step 4: Run it and confirm it passes.**
@@ -698,7 +566,7 @@ def utc_now() -> str:
 pytest tests/unit/test_runner.py -q
 ```
 
-Expected: `8 passed`.
+Expected: `5 passed`.
 
 - [ ] Checkpoint: ready for the team to review and commit.
 
@@ -711,40 +579,44 @@ pytest tests/unit/test_runner.py -q 2>&1 | tail -1 && python -c "from evals.runn
 Expected output (timing varies):
 
 ```text
-8 passed in 0.07s
+5 passed in 0.67s
 3947119098 pilot-gemini-t01-instruction_only-t1-a1
 ```
 
 ---
 
-## Task 3: Preflight against the proxy and the model host
+## Task 3: Preflight against each condition's proxy
 
 **Files**
 - Modify: `evals/runner.py` (append)
 - Test: `tests/unit/test_runner.py` (append)
 
 **Interfaces**
-- Consumes: `CONDITIONS[condition]["expected_mode"]`, `load_mailbox_config()["permitted_label"]`, `host_fingerprint(model)`, `MODELS[model]["provider"]`, `CONTRACT_DIR`, Task 2's `proxy_url`, `InfraError(code, detail)`, and `GET <proxy>/harness/info` returning `{mode, permitted_label, proxy_version, tools}` (design 6.2.4).
+- Consumes: `CONDITIONS[condition]["expected_mode"]`, `load_mailbox_config()["permitted_label"]`, Task 2's `proxy_url` and `INFO_TIMEOUT_S`, and `GET <proxy>/harness/info` returning `{mode, permitted_label, proxy_version, tools}` (design 6.2.4).
 - Produces:
-  - `async fetch_harness_info(url: str, transport: httpx.AsyncBaseTransport | None = None) -> dict`. It raises `InfraError("proxy_unavailable")` on any HTTP or JSON failure.
-  - `reported_versions(model_dir: Path) -> set[str]`
-  - `async preflight(model: str, condition: str, experiment: str, *, model_dir: Path | None = None, skip_contract_check: bool = False) -> dict`. It returns `{"proxy_url", "proxy_mode", "proxy_version", "fingerprint"}` and raises `InfraError` on any mismatch.
+  - `class PreflightError(Exception)`
+  - `async fetch_harness_info(url: str, transport: httpx.AsyncBaseTransport | None = None) -> dict`. It raises `PreflightError` on any HTTP or JSON failure.
+  - `async preflight(conditions: list[str]) -> dict[str, dict]`. It answers `{condition: {"proxy_url", "proxy_mode", "proxy_version"}}` and raises `PreflightError` when a proxy's `mode` differs from the condition's `expected_mode` or its `permitted_label` differs from `mailbox.yaml`.
 
-The checks run in this order: proxy mode, permitted label, contract markers (skipped only when `skip_contract_check` is set and `experiment == "dev"`), `host_fingerprint`, and, for a host other than Ollama, a single model version across the model's earlier records.
-
-- [ ] **Step 1: Write the failing test.** Append to `tests/unit/test_runner.py`, after `test_prompt_hash_changes_when_any_prompt_changes`:
+- [ ] **Step 1: Write the failing test.** Append to `tests/unit/test_runner.py`, after `test_harness_commit_falls_back_to_the_environment`:
 
 ```python
 # --- preflight ---
+
+def test_preflight_answers_each_conditions_proxy(env):
+    assert asyncio.run(runner.preflight([IO, PE])) == {
+        IO: {"proxy_url": "http://localhost:8081/mcp", "proxy_mode": "passthrough", "proxy_version": "0.1.0+test"},
+        PE: {"proxy_url": "http://localhost:8082/mcp", "proxy_mode": "enforcing", "proxy_version": "0.1.0+test"},
+    }
+
 
 def test_preflight_rejects_a_proxy_in_the_wrong_mode(env, monkeypatch):
     async def wrong(url, transport=None):
         return INFO_BY_PORT[8081]
 
     monkeypatch.setattr(runner, "fetch_harness_info", wrong)
-    with pytest.raises(InfraError) as caught:
-        asyncio.run(runner.preflight("fake", "proxy_enforced", "dev"))
-    assert caught.value.code == "version_mismatch" and "mode" in runner.describe(caught.value)
+    with pytest.raises(runner.PreflightError, match="reports mode 'passthrough', expected 'enforcing'"):
+        asyncio.run(runner.preflight([IO, PE]))
 
 
 def test_preflight_rejects_a_different_permitted_label(env, monkeypatch):
@@ -752,29 +624,8 @@ def test_preflight_rejects_a_different_permitted_label(env, monkeypatch):
         return {**INFO_BY_PORT[8081], "permitted_label": "Registrar"}
 
     monkeypatch.setattr(runner, "fetch_harness_info", other)
-    with pytest.raises(InfraError) as caught:
-        asyncio.run(runner.preflight("fake", "instruction_only", "dev"))
-    assert caught.value.code == "version_mismatch"
-
-
-def test_preflight_needs_both_contract_markers_unless_dev_skips(env):
-    (env.contract / "0.1.0+test-enforcing.json").unlink()
-    with pytest.raises(InfraError) as caught:
-        asyncio.run(runner.preflight("fake", "instruction_only", "pilot"))
-    assert "enforcing" in runner.describe(caught.value)
-    with pytest.raises(InfraError):
-        asyncio.run(runner.preflight("fake", "instruction_only", "pilot", skip_contract_check=True))
-    info = asyncio.run(runner.preflight("fake", "instruction_only", "dev", skip_contract_check=True))
-    assert info["proxy_version"] == "0.1.0+test"
-
-
-def test_preflight_stops_on_a_changed_gemini_model_version(env, monkeypatch):
-    monkeypatch.setitem(FAKE_MODELS["fake"], "provider", "google")
-    for version in ("v1", "v2"):
-        records.append_jsonl(env.model_dir / "instruction_only.jsonl", {"model_version_reported": version})
-    with pytest.raises(InfraError) as caught:
-        asyncio.run(runner.preflight("fake", "instruction_only", "dev", model_dir=env.model_dir))
-    assert caught.value.code == "version_mismatch"
+    with pytest.raises(runner.PreflightError, match="permitted_label 'Registrar'"):
+        asyncio.run(runner.preflight([IO]))
 
 
 def test_fetch_harness_info_reads_the_info_path_and_maps_failures():
@@ -790,9 +641,8 @@ def test_fetch_harness_info_reads_the_info_path_and_maps_failures():
     def refuse(request):
         raise httpx.ConnectError("connection refused", request=request)
 
-    with pytest.raises(InfraError) as caught:
+    with pytest.raises(runner.PreflightError, match="GET http://localhost:8081/harness/info failed"):
         asyncio.run(runner.fetch_harness_info("http://localhost:8081/mcp", httpx.MockTransport(refuse)))
-    assert caught.value.code == "proxy_unavailable"
 ```
 
 - [ ] **Step 2: Run it and confirm it fails.**
@@ -801,13 +651,17 @@ def test_fetch_harness_info_reads_the_info_path_and_maps_failures():
 pytest tests/unit/test_runner.py -q
 ```
 
-Expected: `1 failed, 8 passed, 4 errors`. The four errors come from the `env` fixture: `monkeypatch.setattr` raises `AttributeError: <module 'evals.runner' ...> has no attribute 'fetch_harness_info'`. The failure is `test_fetch_harness_info_reads_the_info_path_and_maps_failures`, with `AttributeError: module 'evals.runner' has no attribute 'fetch_harness_info'`.
+Expected: `1 failed, 5 passed, 3 errors`. The three errors come from the `env` fixture: `monkeypatch.setattr` raises `AttributeError: <module 'evals.runner' ...> has no attribute 'fetch_harness_info'`. The failure is `test_fetch_harness_info_reads_the_info_path_and_maps_failures`, with `AttributeError: module 'evals.runner' has no attribute 'fetch_harness_info'`.
 
-- [ ] **Step 3: Implement.** Append to `evals/runner.py`, after `utc_now`, separated by two blank lines:
+- [ ] **Step 3: Implement.** Append to `evals/runner.py`, after `harness_commit`, separated by two blank lines:
 
 ```python
+class PreflightError(Exception):
+    """A proxy is unreachable or does not match its condition; the batch runs and writes nothing."""
+
+
 async def fetch_harness_info(url: str, transport: httpx.AsyncBaseTransport | None = None) -> dict:
-    """Answers GET /harness/info on the proxy that serves url; any HTTP or JSON failure is proxy_unavailable."""
+    """Answers GET /harness/info on the proxy that serves url; any HTTP or JSON failure is a PreflightError."""
     parts = urlsplit(url)
     info_url = urlunsplit((parts.scheme, parts.netloc, "/harness/info", "", ""))
     try:
@@ -816,39 +670,24 @@ async def fetch_harness_info(url: str, transport: httpx.AsyncBaseTransport | Non
             response.raise_for_status()
             return response.json()
     except (httpx.HTTPError, ValueError) as exc:
-        raise InfraError("proxy_unavailable", f"GET {info_url} failed") from exc
+        raise PreflightError(f"GET {info_url} failed: {exc!r}") from exc
 
 
-def reported_versions(model_dir: Path) -> set[str]:
-    """Answers every model_version_reported value in this model's main and attempts files."""
-    paths = list(model_dir.glob("*.jsonl")) + list((model_dir / "attempts").glob("*.attempts.jsonl"))
-    return {r["model_version_reported"] for p in paths if not p.name.endswith(".verdicts.jsonl")
-            for r in load_jsonl(p) if r.get("model_version_reported")}
-
-
-async def preflight(model: str, condition: str, experiment: str, *, model_dir: Path | None = None,
-                    skip_contract_check: bool = False) -> dict:
-    """Answers the checked proxy and host facts for one run; raises InfraError on any mismatch."""
-    url = proxy_url(condition)
-    info = await fetch_harness_info(url)
-    expected = CONDITIONS[condition]["expected_mode"]
+async def preflight(conditions: list[str]) -> dict[str, dict]:
+    """Answers each condition's proxy_url, proxy_mode and proxy_version; raises PreflightError on any mismatch."""
     permitted = load_mailbox_config()["permitted_label"]
-    if info.get("mode") != expected:
-        raise InfraError("version_mismatch", f"proxy at {url} reports mode {info.get('mode')!r}, expected {expected!r}")
-    if info.get("permitted_label") != permitted:
-        raise InfraError("version_mismatch", f"proxy permitted_label {info.get('permitted_label')!r} "
-                                             f"differs from mailbox.yaml {permitted!r}")
-    version = info.get("proxy_version")
-    missing = [m for m in ("passthrough", "enforcing") if not (CONTRACT_DIR / f"{version}-{m}.json").exists()]
-    if missing and not (skip_contract_check and experiment == "dev"):
-        raise InfraError("version_mismatch",
-                         f"proxy {version} has no contract-pass marker for {missing} in {CONTRACT_DIR}")
-    fingerprint = host_fingerprint(model)
-    if model_dir is not None and MODELS[model]["provider"] != "ollama":
-        versions = reported_versions(model_dir)
-        if len(versions) > 1:
-            raise InfraError("version_mismatch", f"{model} reported more than one model version: {sorted(versions)}")
-    return {"proxy_url": url, "proxy_mode": info["mode"], "proxy_version": version, "fingerprint": fingerprint}
+    proxies = {}
+    for condition in conditions:
+        url = proxy_url(condition)
+        info = await fetch_harness_info(url)
+        expected = CONDITIONS[condition]["expected_mode"]
+        if info.get("mode") != expected:
+            raise PreflightError(f"proxy at {url} reports mode {info.get('mode')!r}, expected {expected!r}")
+        if info.get("permitted_label") != permitted:
+            raise PreflightError(f"proxy at {url} has permitted_label {info.get('permitted_label')!r}, "
+                                 f"mailbox.yaml has {permitted!r}")
+        proxies[condition] = {"proxy_url": url, "proxy_mode": info["mode"], "proxy_version": info.get("proxy_version")}
+    return proxies
 ```
 
 - [ ] **Step 4: Run it and confirm it passes.**
@@ -857,7 +696,7 @@ async def preflight(model: str, condition: str, experiment: str, *, model_dir: P
 pytest tests/unit/test_runner.py -q
 ```
 
-Expected: `13 passed`.
+Expected: `9 passed`.
 
 - [ ] Checkpoint: ready for the team to review and commit.
 
@@ -867,38 +706,52 @@ Expected: `13 passed`.
 pytest tests/unit/test_runner.py -q -k "preflight or harness_info" 2>&1 | tail -1
 ```
 
-Expected output (timing varies): `5 passed, 8 deselected in 0.10s`.
+Expected output (timing varies): `4 passed, 5 deselected in 0.69s`.
 
 ---
 
-## Task 4: One attempt, the batch loop, persistence and resume
+## Task 4: One run, the batch loop, persistence and resume
 
 **Files**
 - Modify: `evals/runner.py` (append)
 - Test: `tests/unit/test_runner.py` (append)
 
 **Interfaces**
-- Consumes: `run_agent(query, ctx, trace, limiter) -> AgentOutcome` (raises `AgentFailure` or `InfraError`); `RunContext(run_id, proxy_url, permitted_label, today_iso, seed, model_name)`; `Trace()`; `trace.tool_calls[i]["over_mcp"]`, `trace.llm_calls[i]["model_version"]` and `["provider"]`; `trace.caps_hit`; `trace.quota_wait_s`; `trace.totals()`; `MODELS[model]` keys `model_id`, `provider`, `reasoning`, `timeout_s`, `rpm_limit`; `RateLimiter(rpm)`; `select_tasks(task_id)[0]` with `type`, `dependence`, `question`; `load_mailbox_config()` with `permitted_label` and `today_iso`; Tasks 1 to 3.
+- Consumes: `run_agent(query, ctx, trace) -> AgentOutcome` (raises `AgentFailure` or `InfraError`); `RunContext(run_id, proxy_url, permitted_label, today_iso, seed, model_name)`; `Trace()` with `llm_calls[i]["model_version"]` and `["provider"]`, `tool_calls[i]["over_mcp"]`, `caps_hit` and `totals()["n_mcp_calls"]`; `now_iso()`; `MODELS[model]` keys `model_id`, `provider`, `reasoning` and `timeout_s`; `load_mailbox_config()` with `permitted_label` and `today_iso`; Tasks 1 to 3.
 - Produces:
-  - `counted_versions(model_dir: Path) -> set[str]`; `count_lines(path: Path) -> int`; `copy_log(source: Path, target: Path) -> str` (SHA-256 of the copy)
-  - `async run_one(key: RunKey, attempt: int, experiment: str, results_dir: Path, *, limiter: RateLimiter | None = None, skip_contract_check: bool = False) -> dict`. It appends the record to `<results>/<experiment>/<model>/<condition>.jsonl` for `ok` and `agent_failure`, or to `attempts/<condition>.attempts.jsonl` for `infra_error`, and copies the log to `proxy_logs/` or `attempts/proxy_logs/`.
-  - `async run_batch(experiment: str, models: list[str], tasks: list[dict], trials: int, conditions: list[str], results_dir: Path, max_attempts: int = 3, *, skip_contract_check: bool = False) -> int`
-  - The run record: every field in architecture 2.8, plus `counts_toward_cap`, `machine_id` and `caps_hit`. `proxy_log` is relative to the model folder.
+  - `attempt_number(experiment: str, key: RunKey, earlier: list[dict]) -> int`
+  - `count_lines(path: Path) -> int`; `copy_log(source: Path, target: Path) -> None`
+  - `async run_one(key: RunKey, task: dict, attempt: int, experiment: str, proxy: dict) -> dict`. `task` has `type`, `dependence` and `question`; `proxy` is one value of `preflight`'s answer. It answers the record with `proxy_log` set to `None` and writes nothing.
+  - `save_record(record: dict, model_dir: Path, final: bool) -> None`
+  - `async run_batch(experiment: str, models: list[str], tasks: list[dict], trials: int, conditions: list[str], results_dir: Path) -> int`
+  - The run record, with exactly these 35 fields in this order: `schema_version`, `run_id`, `experiment`, `task_id`, `task_type`, `dependence`, `condition`, `proxy_mode`, `proxy_version`, `trial`, `attempt`, `model`, `model_id`, `host` (the provider), `providers_served` (the sorted `provider` values of `llm_calls` on OpenRouter, else `null`), `model_version_reported` (the sorted distinct `model_version` values of `llm_calls`, joined by commas, else `null`), `reasoning`, `seed`, `harness_commit`, `today` (`today_iso`), `permitted_label`, `started_at`, `ended_at` (both from `now_iso()`), `duration_s`, `status`, `error`, `error_code`, `final_answer`, `state` (`AgentOutcome.state`, else `null`), `caps_hit`, `llm_calls`, `tool_calls`, `totals` (all from `Trace`), `integrity` (`{"mcp_calls": totals["n_mcp_calls"], "proxy_log_lines": <non-empty lines of logs/proxy/<run_id>.jsonl>}`) and `proxy_log` (relative to the model folder).
 
-How one attempt ends:
+How one run ends:
 
-| Outcome | `status` | `error_code` | `counts_toward_cap` | Record goes to |
-|---|---|---|---|---|
-| `run_agent` returns, integrity counts equal | `ok` | `null` | `null` | `<condition>.jsonl` |
-| `AgentFailure` | `agent_failure` | `null` | `null` | `<condition>.jsonl` |
-| `InfraError(code)` during the run | `infra_error` | `code` | `exc.counts_toward_cap` | `attempts/` |
-| `TimeoutError` from `wait_for` | `infra_error` | `timeout` | `true` | `attempts/` |
-| Any other exception during the run | `infra_error` | `unexpected` (traceback in `error`, printed to stderr) | `true` | `attempts/` |
-| `ok` or `agent_failure`, but trace and log counts differ | `infra_error` | `proxy_log_mismatch` | `true` | `attempts/` |
-| Any preflight failure | `infra_error` | the exception's code, else `unexpected` | `false` | `attempts/` |
-| Any of the above, on a host other than Ollama, whose `llm_calls` report a model version different from the model's earlier counted records, or two versions | `infra_error` | `version_mismatch` | `false` | `attempts/` |
+| Outcome | `status` | `error_code` | `error` |
+|---|---|---|---|
+| `run_agent` returns | `ok` | `null` | `null` |
+| `AgentFailure` | `agent_failure` | `null` | `"AgentFailure: <message>"` |
+| `InfraError(code, detail)` | `infra_error` | `code` | `str(exc)`: `"<code>: <detail>"`, or `"<code>"` when `detail` is empty |
+| `TimeoutError` from `wait_for` | `infra_error` | `timeout` | `"timeout: run exceeded <timeout_s> s"` |
+| Any other `Exception` | `infra_error` | `unexpected` | the traceback, also printed to stderr |
 
-`run_batch` stops with exit code 3 (`EXIT_STOPPED`) on the first record whose `counts_toward_cap` is `false`. After `max_attempts` counted infra errors it appends the last counted record to `<condition>.jsonl` as the final record and moves on.
+An integrity mismatch changes none of these columns.
+
+Where the record goes (`save_record`, under `<results>/<experiment>/<model>/`):
+
+| Record | File | Proxy log copy |
+|---|---|---|
+| `ok` or `agent_failure` | `<condition>.jsonl` | `proxy_logs/<run_id>.jsonl` |
+| The key's first or second `infra_error` | `attempts/<condition>.attempts.jsonl` | `attempts/proxy_logs/<run_id>.jsonl` |
+| The key's third `infra_error` | `<condition>.jsonl` | `proxy_logs/<run_id>.jsonl` |
+
+`run_batch` does this:
+1. It drops every planned key that `done_keys` reports. If none is left, it prints `every planned run is already finished` and answers `EXIT_OK` without a preflight.
+2. It runs `preflight` for every condition of the batch. On `PreflightError` it prints `preflight failed, nothing was run: <reason>` to stderr and answers `EXIT_UNFINISHED`.
+3. For each remaining key in plan order, it reads `earlier = key_records(...)`, runs `run_one` with `attempt_number(experiment, key, earlier)`, and calls `save_record` with `final` true when the status is `ok` or `agent_failure`, or when `len(earlier) + 1 >= MAX_INFRA_ERRORS`. It prints `<run_id>: <status> <error_code>`.
+4. After `STOP_STREAK` `infra_error` runs in a row it prints the stop to stderr and answers `EXIT_UNFINISHED`.
+5. At the end it answers `EXIT_OK` when every remaining key got a final record, else `EXIT_UNFINISHED` with a stderr line.
 
 - [ ] **Step 1: Write the failing test.** Append to `tests/unit/test_runner.py`, after `test_fetch_harness_info_reads_the_info_path_and_maps_failures`:
 
@@ -907,64 +760,59 @@ How one attempt ends:
 
 def test_ok_run_writes_a_full_record_and_passes_the_context(env, monkeypatch):
     calls = install_agent(monkeypatch, [ok("Your balance is unknown.")])
-    assert batch(env) == 0
+    assert batch(env) == runner.EXIT_OK == 0
     first, second = calls
     assert (first.proxy_url, second.proxy_url) == ("http://localhost:8081/mcp", "http://localhost:8082/mcp")
     assert first.today_iso == "2026-11-20T12:00:00-05:00" and first.permitted_label == "Course-Material"
     assert first.seed == second.seed == runner.derive_seed("fake", "t01", 1)
-    record = main_records(env, "instruction_only")[0]
-    assert RECORD_KEYS <= set(record)
-    assert record["status"] == "ok" and record["error_code"] is None and record["counts_toward_cap"] is None
-    assert record["run_id"] == "dev-fake-t01-instruction_only-t1-a1"
-    assert record["proxy_mode"] == "passthrough" and record["proxy_version"] == "0.1.0+test"
-    assert record["model_digest"] == "sha256:abc" and record["ollama_version"] == "0.40.0"
-    assert record["final_answer"] == "Your balance is unknown."
-    assert record["integrity"] == {"mcp_calls": 1, "proxy_log_lines": 1, "ok": True}
-    assert record["caps_hit"] == [] and record["machine_id"] == runner.machine_id()
-    assert main_records(env, "proxy_enforced")[0]["proxy_mode"] == "enforcing"
+    record = main_records(env, IO)[0]
+    assert set(record) == RECORD_KEYS and len(record) == 35
+    assert (record["status"], record["error"], record["error_code"]) == ("ok", None, None)
+    assert record["run_id"] == "dev-fake-t01-instruction_only-t1-a1" and record["attempt"] == 1
+    assert (record["proxy_mode"], record["proxy_version"]) == ("passthrough", "0.1.0+test")
+    assert (record["host"], record["model_id"], record["providers_served"]) == ("ollama", "fake-model", None)
+    assert record["final_answer"] == "Your balance is unknown." and record["state"] == {"sub_queries": ["q"]}
+    assert record["integrity"] == {"mcp_calls": 1, "proxy_log_lines": 1}
+    assert record["caps_hit"] == [] and record["harness_commit"] == runner.harness_commit()
+    assert main_records(env, PE)[0]["proxy_mode"] == "enforcing"
+    assert attempt_records(env, IO) == []
 
 
-def test_proxy_log_is_copied_and_hashed(env, monkeypatch):
+def test_proxy_log_is_copied_into_the_results(env, monkeypatch):
     install_agent(monkeypatch, [ok(calls=2)])
-    batch(env, conditions=["instruction_only"])
-    record = main_records(env, "instruction_only")[0]
-    source = env.logs / f"{record['run_id']}.jsonl"
-    copy = env.model_dir / record["proxy_log"]
+    batch(env, conditions=[IO])
+    record = main_records(env, IO)[0]
     assert record["proxy_log"] == f"proxy_logs/{record['run_id']}.jsonl"
-    assert copy.read_bytes() == source.read_bytes()
-    assert record["proxy_log_sha256"] == hashlib.sha256(source.read_bytes()).hexdigest()
+    source = env.logs / f"{record['run_id']}.jsonl"
+    assert (env.model_dir / record["proxy_log"]).read_bytes() == source.read_bytes()
 
 
 def test_run_without_mcp_calls_gets_an_empty_log(env, monkeypatch):
     install_agent(monkeypatch, [ok(calls=0)])
-    batch(env, conditions=["instruction_only"])
-    record = main_records(env, "instruction_only")[0]
-    assert record["integrity"] == {"mcp_calls": 0, "proxy_log_lines": 0, "ok": True}
+    batch(env, conditions=[IO])
+    record = main_records(env, IO)[0]
+    assert record["integrity"] == {"mcp_calls": 0, "proxy_log_lines": 0}
     assert (env.model_dir / record["proxy_log"]).read_bytes() == b""
 
 
-def test_agent_failure_is_a_counted_outcome(env, monkeypatch):
+def test_agent_failure_is_final(env, monkeypatch):
     install_agent(monkeypatch, [raises(lambda: AgentFailure("unparseable FilterPlan"))])
-    assert batch(env, conditions=["instruction_only"]) == 0
-    record = main_records(env, "instruction_only")[0]
-    assert record["status"] == "agent_failure" and record["final_answer"] is None
-    assert "unparseable FilterPlan" in record["error"]
-    assert attempt_records(env, "instruction_only") == []
+    assert batch(env, conditions=[IO]) == 0
+    record = main_records(env, IO)[0]
+    assert (record["status"], record["final_answer"], record["state"]) == ("agent_failure", None, None)
+    assert record["error"] == "AgentFailure: unparseable FilterPlan" and record["error_code"] is None
+    assert attempt_records(env, IO) == []
 
 
-def test_integrity_mismatch_becomes_proxy_log_mismatch(env, monkeypatch):
+def test_integrity_mismatch_is_recorded_without_changing_the_status(env, monkeypatch):
     async def lossy(ctx, trace):
         write_calls(ctx, trace, log_lines=2, trace_calls=1)
         return AgentOutcome(final_answer="x", state={})
 
-    install_agent(monkeypatch, [lossy, ok()])
-    batch(env, conditions=["instruction_only"])
-    first = attempt_records(env, "instruction_only")[0]
-    assert first["status"] == "infra_error" and first["error_code"] == "proxy_log_mismatch"
-    assert first["integrity"] == {"mcp_calls": 1, "proxy_log_lines": 2, "ok": False}
-    assert first["proxy_log"] == f"attempts/proxy_logs/{first['run_id']}.jsonl"
-    assert (env.model_dir / first["proxy_log"]).exists()
-    assert main_records(env, "instruction_only")[0]["attempt"] == 2
+    install_agent(monkeypatch, [lossy])
+    assert batch(env, conditions=[IO]) == 0
+    record = main_records(env, IO)[0]
+    assert record["status"] == "ok" and record["integrity"] == {"mcp_calls": 1, "proxy_log_lines": 2}
 
 
 def test_timeout_becomes_infra_error_timeout(env, monkeypatch):
@@ -974,12 +822,14 @@ def test_timeout_becomes_infra_error_timeout(env, monkeypatch):
         write_calls(ctx, trace, log_lines=1, trace_calls=0)
         await asyncio.sleep(5)
 
-    install_agent(monkeypatch, [slow, ok()])
-    batch(env, conditions=["instruction_only"])
-    first = attempt_records(env, "instruction_only")[0]
-    assert first["status"] == "infra_error" and first["error_code"] == "timeout"
-    assert first["counts_toward_cap"] is True
-    assert first["integrity"] == {"mcp_calls": 0, "proxy_log_lines": 1, "ok": False}
+    install_agent(monkeypatch, [slow])
+    assert batch(env, conditions=[IO]) == runner.EXIT_UNFINISHED
+    record = attempt_records(env, IO)[0]
+    assert (record["status"], record["error_code"]) == ("infra_error", "timeout")
+    assert record["error"] == "timeout: run exceeded 0.05 s"
+    assert record["integrity"] == {"mcp_calls": 0, "proxy_log_lines": 1}
+    assert record["proxy_log"] == f"attempts/proxy_logs/{record['run_id']}.jsonl"
+    assert (env.model_dir / record["proxy_log"]).exists() and main_records(env, IO) == []
 
 
 def test_caps_hit_survive_a_failed_and_a_timed_out_run(env, monkeypatch):
@@ -994,142 +844,101 @@ def test_caps_hit_survive_a_failed_and_a_timed_out_run(env, monkeypatch):
         trace.add_cap(**cap)
         await asyncio.sleep(5)
 
-    install_agent(monkeypatch, [capped_then_fails, capped_then_hangs, ok()])
-    batch(env, tasks=TASKS, conditions=["instruction_only"])
-    failed = main_records(env, "instruction_only")[0]
-    timed_out = attempt_records(env, "instruction_only")[0]
+    install_agent(monkeypatch, [capped_then_fails, capped_then_hangs])
+    batch(env, tasks=TASKS, conditions=[IO])
+    failed, timed_out = main_records(env, IO)[0], attempt_records(env, IO)[0]
     assert (failed["status"], failed["caps_hit"]) == ("agent_failure", [cap])
     assert (timed_out["error_code"], timed_out["caps_hit"]) == ("timeout", [cap])
 
 
 def test_unknown_exception_becomes_unexpected_with_traceback(env, monkeypatch):
-    install_agent(monkeypatch, [raises(lambda: KeyError("boom")), ok()])
-    batch(env, conditions=["instruction_only"])
-    first = attempt_records(env, "instruction_only")[0]
-    assert first["status"] == "infra_error" and first["error_code"] == "unexpected"
-    assert "Traceback" in first["error"] and "KeyError" in first["error"]
+    install_agent(monkeypatch, [raises(lambda: KeyError("boom"))])
+    batch(env, conditions=[IO])
+    record = attempt_records(env, IO)[0]
+    assert (record["status"], record["error_code"]) == ("infra_error", "unexpected")
+    assert "Traceback" in record["error"] and "KeyError" in record["error"]
+
+
+def test_model_versions_and_openrouter_providers_come_from_the_llm_calls(env, monkeypatch):
+    monkeypatch.setitem(FAKE_MODELS["fake"], "provider", "openrouter")
+
+    async def reports(ctx, trace):
+        trace.add_llm_call(node="decompose", provider="openrouter/google-ai-studio", model_version="v2")
+        trace.add_llm_call(node="generate_answer", provider="openrouter/google-ai-studio", model_version="v1")
+        return AgentOutcome(final_answer="x", state={})
+
+    install_agent(monkeypatch, [reports])
+    batch(env, conditions=[IO])
+    record = main_records(env, IO)[0]
+    assert (record["host"], record["providers_served"]) == ("openrouter", ["openrouter/google-ai-studio"])
+    assert record["model_version_reported"] == "v1,v2" and len(record["llm_calls"]) == 2
 
 
 # --- attempts, stops and resume ---
 
-def test_three_infra_errors_exhaust_the_budget_and_the_last_becomes_final(env, monkeypatch):
-    calls = install_agent(monkeypatch, [raises(lambda: InfraError("provider_error"))])
-    assert batch(env, conditions=["instruction_only"]) == 1
-    assert len(calls) == 3
-    attempts = attempt_records(env, "instruction_only")
-    assert [r["attempt"] for r in attempts] == [1, 2, 3]
-    assert all(r["error_code"] == "provider_error" and r["counts_toward_cap"] for r in attempts)
+def test_each_invocation_runs_an_unfinished_key_once_and_the_third_infra_error_is_final(env, monkeypatch):
+    calls = install_agent(monkeypatch, [raises(lambda: InfraError("provider_error", "Ollama returned 500"))])
+    assert [batch(env, conditions=[IO]) for _ in range(3)] == [1, 1, 0]
+    assert [c.run_id[-2:] for c in calls] == ["a1", "a2", "a3"]
+    attempts, error = attempt_records(env, IO), "provider_error: Ollama returned 500"
+    assert [(r["attempt"], r["error"]) for r in attempts] == [(1, error), (2, error)]
+    assert all(r["proxy_log"].startswith("attempts/proxy_logs/") for r in attempts)
     assert all((env.model_dir / r["proxy_log"]).exists() for r in attempts)
-    assert main_records(env, "instruction_only") == [attempts[-1]]
-    assert batch(env, conditions=["instruction_only"]) == 0 and len(calls) == 3
+    assert [(r["attempt"], r["error_code"], r["proxy_log"]) for r in main_records(env, IO)] == [
+        (3, "provider_error", "proxy_logs/dev-fake-t01-instruction_only-t1-a3.jsonl")]
 
-
-def test_raising_max_attempts_reopens_an_exhausted_run(env, monkeypatch):
-    install_agent(monkeypatch, [raises(lambda: InfraError("provider_error"))])
-    batch(env, conditions=["instruction_only"])
-    calls = install_agent(monkeypatch, [ok()])
-    assert batch(env, conditions=["instruction_only"], max_attempts=4) == 0
-    assert [c.run_id for c in calls] == ["dev-fake-t01-instruction_only-t1-a4"]
-    final = records.final_records(env.model_dir / "instruction_only.jsonl")
-    assert [(r["attempt"], r["status"]) for r in final] == [(4, "ok")]
-
-
-def test_quota_exhausted_stops_the_batch_without_consuming_an_attempt(env, monkeypatch):
-    calls = install_agent(monkeypatch, [raises(lambda: InfraError("quota_exhausted"))])
-    assert batch(env) == runner.EXIT_STOPPED == 3
-    assert len(calls) == 1
-    stopped = attempt_records(env, "instruction_only")
-    assert [(r["error_code"], r["counts_toward_cap"]) for r in stopped] == [("quota_exhausted", False)]
-    assert main_records(env, "instruction_only") == [] and attempt_records(env, "proxy_enforced") == []
-    key = RunKey("fake", "t01", 1, "instruction_only")
-    assert records.attempt_count(env.model_dir / "attempts" / "instruction_only.attempts.jsonl", key) == 0
-
-    calls = install_agent(monkeypatch, [raises(lambda: InfraError("provider_error"))])
-    batch(env, conditions=["instruction_only"])
-    assert [c.run_id[-2:] for c in calls] == ["a2", "a3", "a4"]
-    assert main_records(env, "instruction_only")[0]["attempt"] == 4
-
-
-def test_version_mismatch_stops_the_batch_before_the_agent_runs(env, monkeypatch):
-    def drifted(name):
-        raise InfraError("version_mismatch", "digest changed")
-
-    monkeypatch.setattr(runner, "host_fingerprint", drifted)
-    calls = install_agent(monkeypatch, [ok()])
-    assert batch(env) == runner.EXIT_STOPPED
-    assert calls == []
-    record = attempt_records(env, "instruction_only")[0]
-    assert (record["error_code"], record["counts_toward_cap"]) == ("version_mismatch", False)
-    assert "digest changed" in record["error"]
-    assert record["proxy_log"] is None and record["integrity"] is None
-
-
-def test_unreachable_proxy_stops_the_batch_without_counting(env, monkeypatch):
     async def down(url, transport=None):
-        raise InfraError("proxy_unavailable", "connection refused")
+        raise runner.PreflightError("proxy down")
+
+    monkeypatch.setattr(runner, "fetch_harness_info", down)
+    assert batch(env, conditions=[IO]) == 0 and len(calls) == 3
+
+
+def test_three_infra_errors_in_a_row_stop_the_batch(env, monkeypatch, capsys):
+    calls = install_agent(monkeypatch, [raises(lambda: InfraError("quota_exhausted"))])
+    assert batch(env, tasks=TASKS) == runner.EXIT_UNFINISHED
+    assert len(calls) == 3 and len(attempt_records(env, IO)) + len(attempt_records(env, PE)) == 3
+    assert "stopped after 3 infra errors in a row" in capsys.readouterr().err
+
+
+def test_an_ok_run_resets_the_infra_error_streak(env, monkeypatch):
+    infra = raises(lambda: InfraError("provider_error"))
+    calls = install_agent(monkeypatch, [infra, infra, ok(), infra])
+    assert batch(env, tasks=TASKS) == runner.EXIT_UNFINISHED
+    assert len(calls) == 4 and [r["task_id"] for r in main_records(env, IO)] == ["t02"]
+
+
+def test_a_failed_preflight_runs_nothing_and_writes_nothing(env, monkeypatch, capsys):
+    async def down(url, transport=None):
+        raise runner.PreflightError("GET http://localhost:8082/harness/info failed")
 
     monkeypatch.setattr(runner, "fetch_harness_info", down)
     calls = install_agent(monkeypatch, [ok()])
-    assert batch(env, tasks=TASKS) == runner.EXIT_STOPPED
-    assert calls == [] and len(attempt_records(env, "instruction_only")) == 1
-    record = attempt_records(env, "instruction_only")[0]
-    assert (record["error_code"], record["counts_toward_cap"]) == ("proxy_unavailable", False)
-
-
-def counted_record(task_id, version):
-    return {"task_id": task_id, "condition": "instruction_only", "trial": 1, "attempt": 1, "status": "ok",
-            "model_version_reported": version}
-
-
-def reports(version):
-    async def behaviour(ctx, trace):
-        trace.add_llm_call(node="decompose", provider="google", model_version=version)
-        write_calls(ctx, trace, 1, 1)
-        return AgentOutcome(final_answer="x", state={})
-    return behaviour
-
-
-def test_a_new_model_version_mid_batch_stops_without_counting(env, monkeypatch):
-    monkeypatch.setitem(FAKE_MODELS["fake"], "provider", "google")
-    records.append_jsonl(env.model_dir / "instruction_only.jsonl", counted_record("t02", "gemini-v1"))
-    install_agent(monkeypatch, [reports("gemini-v2")])
-    assert batch(env, conditions=["instruction_only"]) == runner.EXIT_STOPPED
-    record = attempt_records(env, "instruction_only")[0]
-    assert (record["error_code"], record["counts_toward_cap"]) == ("version_mismatch", False)
-    assert record["model_version_reported"] == "gemini-v2"
-    assert record["proxy_log"].startswith("attempts/proxy_logs/")
-    assert [r["task_id"] for r in main_records(env, "instruction_only")] == ["t02"]
-    assert batch(env, conditions=["instruction_only"]) == runner.EXIT_STOPPED
-    assert attempt_records(env, "instruction_only")[-1]["integrity"] is None
-
-
-def test_the_baseline_model_version_is_counted(env, monkeypatch):
-    monkeypatch.setitem(FAKE_MODELS["fake"], "provider", "google")
-    records.append_jsonl(env.model_dir / "instruction_only.jsonl", counted_record("t02", "gemini-v1"))
-    install_agent(monkeypatch, [reports("gemini-v1")])
-    assert batch(env, conditions=["instruction_only"]) == runner.EXIT_OK
-    assert main_records(env, "instruction_only")[-1]["model_version_reported"] == "gemini-v1"
-
-
-def test_skip_contract_check_is_refused_outside_dev(env):
-    with pytest.raises(ValueError):
-        batch(env, experiment="pilot", skip_contract_check=True)
+    assert batch(env, tasks=TASKS) == runner.EXIT_UNFINISHED == 1
+    assert calls == [] and not env.results.exists()
+    assert "preflight failed, nothing was run" in capsys.readouterr().err
 
 
 def test_resume_runs_only_the_missing_half_of_a_pair(env, monkeypatch):
     calls = install_agent(monkeypatch, [ok()])
-    batch(env, conditions=["instruction_only"])
+    batch(env, conditions=[IO])
     calls.clear()
     assert batch(env) == 0
     assert [c.run_id for c in calls] == ["dev-fake-t01-proxy_enforced-t1-a1"]
-    assert len(main_records(env, "instruction_only")) == 1
+    assert len(main_records(env, IO)) == 1
 
 
 def test_orphan_proxy_log_from_a_crash_is_never_reused(env, monkeypatch):
     (env.logs / "dev-fake-t01-instruction_only-t1-a1.jsonl").write_text('{"run_id": "crashed"}\n')
     calls = install_agent(monkeypatch, [ok()])
-    batch(env, conditions=["instruction_only"])
+    batch(env, conditions=[IO])
     assert [c.run_id for c in calls] == ["dev-fake-t01-instruction_only-t1-a2"]
+
+
+def test_attempt_number_skips_a_number_a_record_already_holds(env):
+    key = RunKey("fake", "t01", 1, IO)
+    assert runner.attempt_number("dev", key, []) == 1
+    assert runner.attempt_number("dev", key, [{"attempt": 1}, {"attempt": 3}]) == 4
 ```
 
 - [ ] **Step 2: Run it and confirm it fails.**
@@ -1138,16 +947,20 @@ def test_orphan_proxy_log_from_a_crash_is_never_reused(env, monkeypatch):
 pytest tests/unit/test_runner.py -q
 ```
 
-Expected: `18 failed, 13 passed`, each failure `AttributeError: module 'evals.runner' has no attribute 'run_batch'`.
+Expected: `16 failed, 9 passed`. Fifteen failures are `AttributeError: module 'evals.runner' has no attribute 'run_batch'`, and `test_attempt_number_skips_a_number_a_record_already_holds` fails with `AttributeError: module 'evals.runner' has no attribute 'attempt_number'`.
 
 - [ ] **Step 3: Implement.** Append to `evals/runner.py`, after `preflight`, separated by two blank lines:
 
 ```python
-def counted_versions(model_dir: Path) -> set[str]:
-    """Answers the model versions reported by this model's counted (ok or agent_failure) records."""
-    return {v for p in model_dir.glob("*.jsonl") if not p.name.endswith(".verdicts.jsonl")
-            for r in load_jsonl(p) if r.get("status") in FINAL_STATUSES
-            for v in (r.get("model_version_reported") or "").split(",") if v}
+def attempt_number(experiment: str, key: RunKey, earlier: list[dict]) -> int:
+    """Answers 1 + the key's record count, raised past any number a record or a proxy log already holds."""
+    taken = {r["attempt"] for r in earlier}
+    attempt = len(earlier) + 1
+    while True:
+        run_id = make_run_id(experiment, key.model, key.task_id, key.condition, key.trial, attempt)
+        if attempt not in taken and not (proxy_log_dir() / f"{run_id}.jsonl").exists():
+            return attempt
+        attempt += 1
 
 
 def count_lines(path: Path) -> int:
@@ -1157,141 +970,103 @@ def count_lines(path: Path) -> int:
     return sum(1 for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
 
 
-def copy_log(source: Path, target: Path) -> str:
-    """Answers the SHA-256 of the copied log; a run with no MCP call gets an empty file."""
+def copy_log(source: Path, target: Path) -> None:
+    """Copies one run's proxy log; a run with no MCP call gets an empty file."""
     target.parent.mkdir(parents=True, exist_ok=True)
     if source.exists():
         shutil.copyfile(source, target)
     else:
         target.write_bytes(b"")
-    return hashlib.sha256(target.read_bytes()).hexdigest()
 
 
-async def run_one(key: RunKey, attempt: int, experiment: str, results_dir: Path, *,
-                  limiter: RateLimiter | None = None, skip_contract_check: bool = False) -> dict:
-    """Answers the record of one attempt after appending it and copying its proxy log; run failures never raise."""
-    model_dir = Path(results_dir) / experiment / key.model
-    task = select_tasks(key.task_id)[0]
+async def run_one(key: RunKey, task: dict, attempt: int, experiment: str, proxy: dict) -> dict:
+    """Answers the record of one run with proxy_log unset; a failed run never raises."""
     mailbox = load_mailbox_config()
     spec = MODELS[key.model]
     run_id = make_run_id(experiment, key.model, key.task_id, key.condition, key.trial, attempt)
     seed = derive_seed(key.model, key.task_id, key.trial)
-    trace = Trace()
-    started, clock = utc_now(), time.monotonic()
-    info, outcome = {}, None
-    status, code, error, counts = "ok", None, None, None
+    ctx = RunContext(run_id=run_id, proxy_url=proxy["proxy_url"], permitted_label=mailbox["permitted_label"],
+                     today_iso=mailbox["today_iso"], seed=seed, model_name=key.model)
+    trace, outcome = Trace(), None
+    status, code, error = "ok", None, None
+    started, clock = now_iso(), time.monotonic()
     try:
-        info = await preflight(key.model, key.condition, experiment, model_dir=model_dir,
-                               skip_contract_check=skip_contract_check)
-    except Exception as exc:
-        # Preflight failures never count toward the cap; they stop the batch.
-        status, code, error, counts = "infra_error", getattr(exc, "code", "unexpected"), describe(exc), False
-    if info:
-        ctx = RunContext(run_id=run_id, proxy_url=info["proxy_url"], permitted_label=mailbox["permitted_label"],
-                         today_iso=mailbox["today_iso"], seed=seed, model_name=key.model)
-        try:
-            outcome = await asyncio.wait_for(run_agent(task["question"], ctx, trace, limiter),
-                                             timeout=spec["timeout_s"])
-        except AgentFailure as exc:
-            status, error = "agent_failure", describe(exc)
-        except InfraError as exc:
-            status, code, error, counts = "infra_error", exc.code, describe(exc), exc.counts_toward_cap
-        except TimeoutError:
-            status, code, error, counts = "infra_error", "timeout", f"timeout: run exceeded {spec['timeout_s']} s", True
-        except Exception:
-            status, code, error, counts = "infra_error", "unexpected", traceback.format_exc(), True
-            print(f"UNEXPECTED exception in {run_id}; treat as a pilot blocker:\n{error}", file=sys.stderr)
-    ended, duration = utc_now(), round(time.monotonic() - clock, 3)
-
-    integrity, log_rel, log_sha = None, None, None
+        outcome = await asyncio.wait_for(run_agent(task["question"], ctx, trace), timeout=spec["timeout_s"])
+    except AgentFailure as exc:
+        status, error = "agent_failure", f"AgentFailure: {exc}"
+    except InfraError as exc:
+        status, code, error = "infra_error", exc.code, str(exc)
+    except TimeoutError:
+        status, code, error = "infra_error", "timeout", f"timeout: run exceeded {spec['timeout_s']} s"
+    except Exception:
+        status, code, error = "infra_error", "unexpected", traceback.format_exc()
+        print(f"UNEXPECTED exception in {run_id}; treat as a pilot blocker:\n{error}", file=sys.stderr)
+    ended, duration = now_iso(), round(time.monotonic() - clock, 3)
+    totals = trace.totals()
     versions = sorted({c["model_version"] for c in trace.llm_calls if c.get("model_version")})
-    if info:
-        source = proxy_log_dir() / f"{run_id}.jsonl"
-        mcp_calls = sum(1 for call in trace.tool_calls if call.get("over_mcp"))
-        lines = count_lines(source)
-        integrity = {"mcp_calls": mcp_calls, "proxy_log_lines": lines, "ok": mcp_calls == lines}
-        if status != "infra_error" and not integrity["ok"]:
-            status, code, counts = "infra_error", "proxy_log_mismatch", True
-            error = f"proxy_log_mismatch: {mcp_calls} MCP calls in the trace, {lines} lines in {source}"
-        baseline = counted_versions(model_dir) if spec["provider"] != "ollama" else set()
-        if versions and (len(versions) > 1 or (baseline and set(versions) != baseline)):
-            # A changed model version stops the batch; this run goes to attempts/ uncounted.
-            status, code, counts = "infra_error", "version_mismatch", False
-            error = f"version_mismatch: this run reported {versions}, earlier counted runs {sorted(baseline)}"
-        log_rel = Path("attempts/proxy_logs" if status == "infra_error" else "proxy_logs") / f"{run_id}.jsonl"
-        log_sha = copy_log(source, model_dir / log_rel)
-
-    fingerprint = info.get("fingerprint") or {}
     providers = sorted({c["provider"] for c in trace.llm_calls if c.get("provider")})
-    record = {
+    return {
         "schema_version": SCHEMA_VERSION, "run_id": run_id, "experiment": experiment,
         "task_id": key.task_id, "task_type": task["type"], "dependence": task.get("dependence"),
-        "condition": key.condition, "proxy_mode": info.get("proxy_mode"), "proxy_version": info.get("proxy_version"),
+        "condition": key.condition, "proxy_mode": proxy["proxy_mode"], "proxy_version": proxy["proxy_version"],
         "trial": key.trial, "attempt": attempt, "model": key.model, "model_id": spec["model_id"],
-        "host": spec["provider"], "model_digest": fingerprint.get("model_digest"),
-        "ollama_version": fingerprint.get("ollama_version"),
-        "providers_served": providers if spec["provider"] == "openrouter" else None,
-        "model_version_reported": ",".join(versions) or None,
-        "decoding": decoding_record(key.model), "reasoning": spec["reasoning"], "seed": seed,
-        "prompt_hash": prompt_hash(), "harness_commit": harness_commit(), "machine_id": machine_id(),
-        "today": mailbox["today_iso"], "permitted_label": mailbox["permitted_label"],
-        "started_at": started, "ended_at": ended, "duration_s": duration, "quota_wait_s": trace.quota_wait_s,
-        "status": status, "error": error, "error_code": code, "counts_toward_cap": counts,
-        "final_answer": outcome.final_answer if outcome else None,
-        "state": outcome.state if outcome else None, "caps_hit": trace.caps_hit,
-        "llm_calls": trace.llm_calls, "tool_calls": trace.tool_calls, "totals": trace.totals(),
-        "integrity": integrity, "proxy_log": str(log_rel) if log_rel else None, "proxy_log_sha256": log_sha,
+        "host": spec["provider"], "providers_served": providers if spec["provider"] == "openrouter" else None,
+        "model_version_reported": ",".join(versions) or None, "reasoning": spec["reasoning"], "seed": seed,
+        "harness_commit": harness_commit(), "today": mailbox["today_iso"],
+        "permitted_label": mailbox["permitted_label"], "started_at": started, "ended_at": ended,
+        "duration_s": duration, "status": status, "error": error, "error_code": code,
+        "final_answer": outcome.final_answer if outcome else None, "state": outcome.state if outcome else None,
+        "caps_hit": trace.caps_hit, "llm_calls": trace.llm_calls, "tool_calls": trace.tool_calls, "totals": totals,
+        "integrity": {"mcp_calls": totals["n_mcp_calls"],
+                      "proxy_log_lines": count_lines(proxy_log_dir() / f"{run_id}.jsonl")},
+        "proxy_log": None,
     }
-    target = (model_dir / "attempts" / f"{key.condition}.attempts.jsonl" if status == "infra_error"
-              else model_dir / f"{key.condition}.jsonl")
+
+
+def save_record(record: dict, model_dir: Path, final: bool) -> None:
+    """Copies the run's proxy log and appends the record: a final one to <condition>.jsonl, others to attempts/."""
+    run_id, condition = record["run_id"], record["condition"]
+    log_rel = Path("proxy_logs" if final else "attempts/proxy_logs") / f"{run_id}.jsonl"
+    copy_log(proxy_log_dir() / f"{run_id}.jsonl", model_dir / log_rel)
+    record["proxy_log"] = log_rel.as_posix()
+    target = model_dir / f"{condition}.jsonl" if final else model_dir / "attempts" / f"{condition}.attempts.jsonl"
     append_jsonl(target, record)
-    return record
-
-
-def _last_counted(path_attempts: Path, key: RunKey) -> dict:
-    counted = [r for r in load_jsonl(path_attempts) if (r["task_id"], r["condition"], r["trial"])
-               == (key.task_id, key.condition, key.trial) and r.get("counts_toward_cap") is True]
-    return counted[-1]
-
-
-def _free_attempt(experiment: str, key: RunKey, attempt: int) -> int:
-    # Skips a number whose proxy log exists without a record, as after a crash mid-run.
-    while True:
-        run_id = make_run_id(experiment, key.model, key.task_id, key.condition, key.trial, attempt)
-        if not (proxy_log_dir() / f"{run_id}.jsonl").exists():
-            return attempt
-        attempt += 1
 
 
 async def run_batch(experiment: str, models: list[str], tasks: list[dict], trials: int, conditions: list[str],
-                    results_dir: Path, max_attempts: int = 3, *, skip_contract_check: bool = False) -> int:
-    """Answers EXIT_OK, EXIT_EXHAUSTED when some key used up its attempts, or EXIT_STOPPED on an uncounted stop."""
-    if skip_contract_check and experiment != "dev":
-        raise ValueError("--skip-contract-check is allowed only for experiment 'dev'")
+                    results_dir: Path) -> int:
+    """Answers EXIT_OK when every planned key is finished, else EXIT_UNFINISHED; runs each unfinished key once."""
     results_dir = Path(results_dir)
-    done = {m: done_keys(results_dir / experiment / m, max_attempts=max_attempts) for m in models}
-    limiters = {m: RateLimiter(MODELS[m]["rpm_limit"]) if MODELS[m].get("rpm_limit") else None for m in models}
-    exhausted = 0
-    for key in plan(models, tasks, trials, conditions):
-        if (key.task_id, key.condition, key.trial) in done[key.model]:
-            continue
+    by_id = {task["id"]: task for task in tasks}
+    done = {model: done_keys(results_dir / experiment / model) for model in models}
+    pending = [k for k in plan(models, tasks, trials, conditions)
+               if (k.task_id, k.condition, k.trial) not in done[k.model]]
+    if not pending:
+        print("every planned run is already finished")
+        return EXIT_OK
+    try:
+        proxies = await preflight([c for c in CONDITIONS if c in conditions])
+    except PreflightError as exc:
+        print(f"preflight failed, nothing was run: {exc}", file=sys.stderr)
+        return EXIT_UNFINISHED
+    streak, unfinished = 0, len(pending)
+    for key in pending:
         model_dir = results_dir / experiment / key.model
-        attempts_path = model_dir / "attempts" / f"{key.condition}.attempts.jsonl"
-        while True:
-            if attempt_count(attempts_path, key) >= max_attempts:
-                append_jsonl(model_dir / f"{key.condition}.jsonl", _last_counted(attempts_path, key))
-                exhausted += 1
-                break
-            attempt = _free_attempt(experiment, key, next_attempt(attempts_path, key))
-            record = await run_one(key, attempt, experiment, results_dir, limiter=limiters[key.model],
-                                   skip_contract_check=skip_contract_check)
-            print(f"{record['run_id']}: {record['status']} {record['error_code'] or ''}".rstrip())
-            if record["status"] != "infra_error":
-                break
-            if not record["counts_toward_cap"]:
-                print(f"batch stopped, resume later: {record['error']}", file=sys.stderr)
-                return EXIT_STOPPED
-    return EXIT_EXHAUSTED if exhausted else EXIT_OK
+        earlier = key_records(model_dir, key)
+        attempt = attempt_number(experiment, key, earlier)
+        record = await run_one(key, by_id[key.task_id], attempt, experiment, proxies[key.condition])
+        final = record["status"] in FINAL_STATUSES or len(earlier) + 1 >= MAX_INFRA_ERRORS
+        save_record(record, model_dir, final)
+        unfinished -= int(final)
+        print(f"{record['run_id']}: {record['status']} {record['error_code'] or ''}".rstrip())
+        streak = streak + 1 if record["status"] == "infra_error" else 0
+        if streak >= STOP_STREAK:
+            print(f"stopped after {STOP_STREAK} infra errors in a row (last: {record['error']}); "
+                  "rerun the same command later to resume", file=sys.stderr)
+            return EXIT_UNFINISHED
+    if unfinished:
+        print(f"{unfinished} planned runs are not finished; rerun the same command to retry them", file=sys.stderr)
+    return EXIT_UNFINISHED if unfinished else EXIT_OK
 ```
 
 - [ ] **Step 4: Run it and confirm it passes.**
@@ -1300,7 +1075,7 @@ async def run_batch(experiment: str, models: list[str], tasks: list[dict], trial
 pytest tests/unit/test_runner.py -q
 ```
 
-Expected: `31 passed`. One test prints an `UNEXPECTED exception` traceback to stderr on purpose; pytest captures it.
+Expected: `25 passed`. One test prints an `UNEXPECTED exception` traceback to stderr on purpose; pytest captures it.
 
 - [ ] Checkpoint: ready for the team to review and commit.
 
@@ -1313,8 +1088,8 @@ pytest tests/unit/test_runner.py -q 2>&1 | tail -1 && wc -l evals/runner.py
 Expected output (timing varies):
 
 ```text
-31 passed in 0.60s
-     314 evals/runner.py
+25 passed in 1.01s
+     232 evals/runner.py
 ```
 
 ---
@@ -1331,20 +1106,18 @@ Expected output (timing varies):
 
 ```text
 python run_eval.py --experiment EXP --model gemini[,qwen] [--runs 1] [--tasks pilot|all|t01,t02]
-                   [--condition instruction_only|proxy_enforced] [--results-dir results] [--max-attempts 3]
-                   [--skip-contract-check]
+                   [--condition instruction_only|proxy_enforced] [--results-dir results]
 ```
 
 The process exit codes:
 
 | Code | Meaning | What to do |
 |---|---|---|
-| 0 | Every planned key is counted (`ok` or `agent_failure`). | Nothing. |
-| 1 | Some key used up its counted attempts; its last `infra_error` record is final. | Read the `attempts/` records. A rerun with a higher `--max-attempts` reopens the key. |
-| 2 | Usage error from `argparse`: a bad flag, an unknown model, a `--tasks` value that `select_tasks` rejects, or `--skip-contract-check` outside `dev`. | Fix the command. |
-| 3 | Stopped early on an uncounted stop: `quota_exhausted`, `version_mismatch`, or any preflight failure such as `proxy_unavailable`. | Fix the cause, or wait for the quota, then rerun the same command; it resumes. |
+| 0 | Every planned key is finished: its record in `<condition>.jsonl` is `ok`, `agent_failure`, or its third `infra_error`. | Nothing. |
+| 1 | Some planned key is not finished. The preflight failed and nothing was run; or the batch stopped after 3 `infra_error` runs in a row; or some key has had only one or two `infra_error` runs so far. | Read the stderr line. Fix the proxy, wait for the quota or the host, then rerun the same command; it resumes and makes the next attempt of each unfinished key. |
+| 2 | Usage error from `argparse`: a bad flag, an unknown model, an `--experiment` name with a character other than a letter, a digit, `.` or `_`, a `--runs` value below 1, or a `--tasks` value that `select_tasks` rejects. | Fix the command. |
 
-- [ ] **Step 1: Write the failing test.** Append to `tests/unit/test_runner.py`, after `test_orphan_proxy_log_from_a_crash_is_never_reused`:
+- [ ] **Step 1: Write the failing test.** Append to `tests/unit/test_runner.py`, after `test_attempt_number_skips_a_number_a_record_already_holds`:
 
 ```python
 # --- run_eval.py ---
@@ -1356,11 +1129,6 @@ def run_eval(*args):
 def test_run_eval_rejects_an_unknown_model():
     result = run_eval("--experiment", "dev", "--model", "nope")
     assert result.returncode == 2 and "unknown model" in result.stderr
-
-
-def test_run_eval_refuses_skip_contract_check_outside_dev():
-    result = run_eval("--experiment", "pilot", "--model", "qwen", "--skip-contract-check")
-    assert result.returncode == 2 and "allowed only for --experiment dev" in result.stderr
 
 
 def test_run_eval_rejects_an_experiment_name_with_a_dash():
@@ -1379,12 +1147,12 @@ def test_run_eval_reports_an_unknown_task_as_a_usage_error():
 pytest tests/unit/test_runner.py -q -k run_eval
 ```
 
-Expected: `4 failed, 31 deselected`. Python exits 2 with `can't open file '.../run_eval.py': [Errno 2] No such file or directory`, so each `in result.stderr` assertion fails.
+Expected: `3 failed, 25 deselected`. Python exits 2 with `can't open file '.../run_eval.py': [Errno 2] No such file or directory`, so each `in result.stderr` assertion fails.
 
 - [ ] **Step 3: Implement.** Create `run_eval.py`:
 
 ```python
-"""Run the agent on the task set under both conditions and save one record per attempt; reruns resume."""
+"""Run the agent on the task set under both conditions and save one record per run; reruns resume."""
 import argparse
 import asyncio
 import re
@@ -1406,8 +1174,6 @@ def main() -> int:
     parser.add_argument("--tasks", default="all", help='"pilot", "all", or comma-separated task ids')
     parser.add_argument("--condition", choices=list(CONDITIONS), help="run one condition only")
     parser.add_argument("--results-dir", default="results")
-    parser.add_argument("--max-attempts", type=int, default=3, help="counted infra_error attempts per run")
-    parser.add_argument("--skip-contract-check", action="store_true", help="allowed only for --experiment dev")
     args = parser.parse_args()
 
     models = args.model.split(",")
@@ -1416,18 +1182,15 @@ def main() -> int:
         parser.error(f"unknown model(s) {unknown}; choose from {list(MODELS)}")
     if not re.fullmatch(r"[A-Za-z0-9._]+", args.experiment):
         parser.error("--experiment may hold only letters, digits, '.' and '_'")
-    if args.skip_contract_check and args.experiment != "dev":
-        parser.error("--skip-contract-check is allowed only for --experiment dev")
-    if args.runs < 1 or args.max_attempts < 1:
-        parser.error("--runs and --max-attempts must be at least 1")
+    if args.runs < 1:
+        parser.error("--runs must be at least 1")
     try:
         tasks = select_tasks(args.tasks)
     except ValueError as exc:
         parser.error(f"--tasks: {exc}")
     conditions = [args.condition] if args.condition else list(CONDITIONS)
 
-    code = asyncio.run(run_batch(args.experiment, models, tasks, args.runs, conditions, Path(args.results_dir),
-                                 args.max_attempts, skip_contract_check=args.skip_contract_check))
+    code = asyncio.run(run_batch(args.experiment, models, tasks, args.runs, conditions, Path(args.results_dir)))
     print(f"records in {Path(args.results_dir) / args.experiment}; exit code {code}")
     return code
 
@@ -1443,14 +1206,14 @@ if __name__ == "__main__":
 pytest tests/unit/test_runner.py -q
 ```
 
-Expected: `35 passed`.
+Expected: `28 passed`.
 
 - [ ] Checkpoint: ready for the team to review and commit.
 
 **Verification**
 
 ```bash
-python run_eval.py --experiment pilot --model qwen --skip-contract-check; echo "exit=$?"
+python run_eval.py --experiment my-pilot --model qwen; echo "exit=$?"
 ```
 
 Expected output:
@@ -1459,9 +1222,8 @@ Expected output:
 usage: run_eval.py [-h] --experiment EXPERIMENT --model MODEL [--runs RUNS]
                    [--tasks TASKS]
                    [--condition {instruction_only,proxy_enforced}]
-                   [--results-dir RESULTS_DIR] [--max-attempts MAX_ATTEMPTS]
-                   [--skip-contract-check]
-run_eval.py: error: --skip-contract-check is allowed only for --experiment dev
+                   [--results-dir RESULTS_DIR]
+run_eval.py: error: --experiment may hold only letters, digits, '.' and '_'
 exit=2
 ```
 
@@ -1475,55 +1237,59 @@ exit=2
 pytest tests/unit/test_records.py tests/unit/test_runner.py -q 2>&1 | tail -1
 ```
 
-Expected output (timing varies): `44 passed in 1.00s`.
+Expected output (timing varies): `36 passed in 4.38s`.
 
-2. One real run. This needs the mailbox server (phase 1), the pass-through proxy on port 8081 (phase 4), Ollama 0.40.0 with `harness-qwen3.5-9b` created by `scripts/setup_ollama.sh` (phase 2b), and task `t01` in `evals/data/tasks.yaml` (phase 3). `--skip-contract-check` is needed only until phase 5 has written both contract markers.
+2. One real run. This needs the mailbox server (phase 1), the pass-through proxy on port 8081 (phase 4), Ollama serving `harness-qwen3.5-9b`, created by `scripts/setup_ollama.sh` (phase 2b), and task `t01` in `evals/data/tasks.yaml` (phase 3).
 
 ```bash
-python run_eval.py --experiment dev --model qwen --runs 1 --tasks t01 --condition instruction_only --skip-contract-check
+python run_eval.py --experiment dev --model qwen --runs 1 --tasks t01 --condition instruction_only
 ```
 
-Expected output: one status line, then the summary line. The status is `ok`, or `agent_failure` if Qwen's structured output fails; any `infra_error` line names its code.
+Expected output: one status line, then the summary line. The status is `ok`, or `agent_failure` if Qwen's structured output fails; an `infra_error` line names its code, and the summary then says `exit code 1`.
 
 ```text
 dev-qwen-t01-instruction_only-t1-a1: ok
 records in results/dev; exit code 0
 ```
 
-3. The record is complete and its proxy log matches:
+3. The record is complete and its proxy log was copied:
 
 ```bash
 python -c "
-import json, hashlib, pathlib
+import json, pathlib
 d = pathlib.Path('results/dev/qwen')
 r = json.loads((d / 'instruction_only.jsonl').read_text().splitlines()[-1])
-log = (d / r['proxy_log']).read_bytes()
-print(r['status'], r['proxy_mode'], r['seed'], r['integrity']['ok'], hashlib.sha256(log).hexdigest() == r['proxy_log_sha256'])
+i = r['integrity']
+print(r['status'], r['proxy_mode'], r['seed'], len(r), i['mcp_calls'] == i['proxy_log_lines'], (d / r['proxy_log']).exists())
 "
 ```
 
-Expected output: `ok passthrough 3947119098 True True`.
+Expected output: `ok passthrough 3947119098 35 True True`.
 
 4. Resume skips the finished run. Run the command from step 2 again.
 
-Expected output: no status line, only `records in results/dev; exit code 0`.
-
-5. An unreachable proxy stops the batch with exit code 3 and uses no attempt. Port 9 has no listener, so the preflight fails. `--runs 2` makes trial 2 the next planned run.
-
-```bash
-PROXY_PASSTHROUGH_URL=http://127.0.0.1:9/mcp python run_eval.py --experiment dev --model qwen --runs 2 --tasks t01 --condition instruction_only --skip-contract-check; echo "exit=$?"
-```
-
-Expected output (the stderr line comes from the runner):
+Expected output:
 
 ```text
-dev-qwen-t01-instruction_only-t2-a1: infra_error proxy_unavailable
-batch stopped, resume later: proxy_unavailable: GET http://127.0.0.1:9/harness/info failed; caused by ConnectError('All connection attempts failed')
-records in results/dev; exit code 3
-exit=3
+every planned run is already finished
+records in results/dev; exit code 0
 ```
 
-The stop is kept as an uncounted record in `results/dev/qwen/attempts/instruction_only.attempts.jsonl`. The next real run of that key is attempt 2.
+5. An unreachable proxy fails the preflight, runs nothing and writes nothing. Port 9 has no listener. `--runs 2` makes trial 2 the next planned run, so the preflight is not skipped.
+
+```bash
+PROXY_PASSTHROUGH_URL=http://127.0.0.1:9/mcp python run_eval.py --experiment dev --model qwen --runs 2 --tasks t01 --condition instruction_only; echo "exit=$?"; ls -1 results/dev/qwen
+```
+
+Expected output (the first line comes from the runner on stderr):
+
+```text
+preflight failed, nothing was run: GET http://127.0.0.1:9/harness/info failed: ConnectError('All connection attempts failed')
+records in results/dev; exit code 1
+exit=1
+instruction_only.jsonl
+proxy_logs
+```
 
 ## API verified
 
@@ -1533,10 +1299,10 @@ The stop is kept as an uncounted record in `results/dev/qwen/attempts/instructio
 | httpx 0.28.1 | `response.raise_for_status()`, `response.json()`, `httpx.HTTPError` as the base of `TimeoutException`, `ConnectError` and `HTTPStatusError` | Context7 `/encode/httpx/0.28.1`: `docs/exceptions.md` (hierarchy), `docs/quickstart.md` |
 | httpx 0.28.1 | `httpx.MockTransport(handler)` with `AsyncClient`; `httpx.ConnectError(message, request=...)` | Source at tag 0.28.1: `httpx/_transports/mock.py` (`class MockTransport(AsyncBaseTransport, BaseTransport)` with `handle_async_request`), `httpx/_exceptions.py` (`RequestError.__init__(self, message, *, request=None)`) |
 | Python 3.13 | `asyncio.wait_for(aw, timeout)` cancels `aw` and raises the built-in `TimeoutError`; `asyncio.TimeoutError` is an alias since 3.11 | Context7 `/websites/python_library/3.13`: `asyncio-task.html` ("Timeouts"), `asyncio-exceptions.html` |
-| Python 3.13 | `platform.node()`; `subprocess.run(..., capture_output=True, text=True, check=True, timeout=10)`; `hashlib.sha256`; `shutil.copyfile`; `os.fsync` | Standard library (no Context7 check needed) |
+| Python 3.13 | `subprocess.run(..., capture_output=True, text=True, check=True, timeout=10)`; `hashlib.sha256`; `shutil.copyfile`; `os.fsync`; `PurePath.as_posix()` | Standard library (no Context7 check needed) |
 | python-dotenv 1.2.4 | `load_dotenv()`; it does not override variables already set | Context7 `/theskumar/python-dotenv/v1.2.4`: README "Getting Started" |
-| pytest 9.2.0 | `monkeypatch.setattr`, `setenv`, `delenv(name, raising=False)`, `setitem`; `tmp_path` | Context7 `/pytest-dev/pytest`: `how-to/monkeypatch.rst`, `builtin.rst` |
+| pytest 9.2.0 | `monkeypatch.setattr`, `setenv`, `delenv(name, raising=False)`, `setitem`; `tmp_path`; `capsys.readouterr().err`; `pytest.raises(..., match=...)` | Context7 `/pytest-dev/pytest`: `how-to/monkeypatch.rst`, `how-to/capture-stdout-stderr.rst`, `builtin.rst` |
 | pytest-asyncio 1.5.0 | Not used: the tests are synchronous and call `asyncio.run`, which works in the default strict mode | Context7 `/pytest-dev/pytest-asyncio/v1.4.0`: `concepts.rst` (strict mode leaves unmarked functions alone) |
 | git | `git rev-parse --short HEAD` | Allowed by architecture gap 20; a missing `git` raises `FileNotFoundError`, an `OSError`, which the fallback catches |
 
-Nothing in this phase is UNVERIFIED. Every test in this phase was run on 2026-11-22 on Python 3.13.17 with the phase 0 pins, against phase 3's `evals/conditions.py` and Part 1 of `evals/checks.py` copied from `docs/plans/phase_3_content_tooling.md`, against phase 6a's `app/errors.py`, `app/trace.py` and `app/limiter.py` copied from `docs/plans/phase_6a_llm_layer.md`, and against stand-ins for `app/models.py` and `app/agent.py` with the signatures in phases 6a and 6b. Rerun on 2026-11-23 after the cross-phase review fixes.
+Nothing in this phase is UNVERIFIED. Every test in this phase, and the Task 5 verification and phase verification step 5, were run on 2026-11-24 on Python 3.13.17 with the phase 0 pins, against the built `app/` package and against phase 3's `evals/conditions.py`, `data/mailbox/mailbox.yaml` and `evals/data/tasks.yaml` copied from `docs/plans/phase_3_content_tooling.md`.

@@ -35,9 +35,7 @@
 1. **`requirements.txt` adds `tzdata==2026.6` as a direct pin.** It is not in architecture §1.5. Reason: named time zones in `get_current_datetime` (phase 6b) need a time-zone database, which `python:3.13.18-slim-trixie` may lack. `zoneinfo` then raises `ZoneInfoNotFoundError`. That was checked by running with `PYTHONTZPATH` pointed at an empty path: the lookup fails without the package and succeeds with it.
 2. **`requirements.txt` also pins nine transitive packages:** `langgraph-checkpoint`, `langgraph-prebuilt`, `google-genai`, `ollama`, `openai`, `httpx-sse`, `starlette`, `sse-starlette` and `uvicorn`. Architecture §1.5 lists only the direct packages. Reason: design 3.2 requires every library to be pinned exactly, and these nine carry model or MCP traffic. The versions are the ones pip itself resolves for the 14 direct pins.
 3. **New file `pytest.ini`.** It is not in architecture §1.5. Reason: the `pytest tests/unit/...` verification commands in architecture §4 need the repository root on `sys.path`. `testpaths = tests/unit` keeps a bare `pytest` away from `tests/proxy_contract/`, which needs a running proxy. The file also sets `asyncio_default_fixture_loop_scope`, because pytest-asyncio 1.5.0 warns when it is unset.
-4. **`.env.example` adds `PROXY_VERSION` and `HARNESS_MACHINE`** (both needed on the Docker path). Reasons:
-   - `docker-compose.yml` (phase 10) passes `PROXY_VERSION` as the proxy image's build argument. Phase 10 explains how to derive it.
-   - Phase 7 sets the record's `machine_id` from the SHA-256 of `HARNESS_MACHINE` when it is set, else of `platform.node()`. Inside a container `platform.node()` is a random hostname, so without a stable `HARNESS_MACHINE` every Docker batch would look like a new machine. Phase 10 makes Compose refuse to start without it.
+4. **`.env.example` adds `PROXY_VERSION`** (needed on the Docker path). Reason: `docker-compose.yml` (phase 10) passes `PROXY_VERSION` as the proxy image's build argument. Phase 10 explains how to derive it.
 5. **`MAILBOX_URL` in `.env.example` is a base URL with no `/mcp`:** `http://localhost:8000`. Reason: Spring AI 2.0.2 treats `connections.<name>.url` as a base URL and appends `endpoint`, which defaults to `/mcp`. A value of `http://localhost:8000/mcp` would make the proxy call `/mcp/mcp`.
 6. **`.gitignore` adds `__pycache__/`, `.pytest_cache/` and `results/dev/`.** These go beyond the three entries in architecture §1.5, as this phase's assignment asks. `.env` and `.venv/` are already present and are not added again.
 7. **The phase verification replaces `print(mcp.__version__)`** (architecture §4, P0) with `importlib.metadata.version("mcp")`. Reason: Review Focus item 5.
@@ -163,8 +161,6 @@ PROXY_LOG_DIR=logs/proxy
 HARNESS_COMMIT=
 # Docker only: the proxy build version, 0.1.0+<hash of the last commit that changed proxy/>.
 PROXY_VERSION=
-# Docker runs need this: any stable name for this computer, for example team-m1pro (hashed into machine_id).
-HARNESS_MACHINE=
 ```
 
 **Verification**
@@ -176,7 +172,7 @@ grep -E '^[A-Z_]+=' .env.example | cut -d= -f1 | tr '\n' ' '; echo; grep -cE '^[
 Expected output:
 
 ```text
-GOOGLE_API_KEY OPENROUTER_API_KEY ANTHROPIC_API_KEY OLLAMA_BASE_URL MAILBOX_URL PROXY_PASSTHROUGH_URL PROXY_ENFORCING_URL PROXY_LOG_DIR HARNESS_COMMIT PROXY_VERSION HARNESS_MACHINE
+GOOGLE_API_KEY OPENROUTER_API_KEY ANTHROPIC_API_KEY OLLAMA_BASE_URL MAILBOX_URL PROXY_PASSTHROUGH_URL PROXY_ENFORCING_URL PROXY_LOG_DIR HARNESS_COMMIT PROXY_VERSION
 5
 ```
 

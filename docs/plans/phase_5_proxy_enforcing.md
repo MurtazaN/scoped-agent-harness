@@ -1,16 +1,15 @@
-# Phase 5: Proxy enforcing mode and the contract-pass marker
+# Phase 5: Proxy enforcing mode
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** In enforcing mode the proxy replaces every out-of-scope message with the design's 403 notice, and the contract suite (tests 8 to 12) proves that nothing out of scope reaches the agent. A full pass then writes a contract-pass marker for the proxy build.
-**Architecture:** Step 5 of the per-call flow becomes `ProxyPipeline.enforce`, which calls two pure functions. `Rewriter.rewriteSearch` puts a `{"status":403,"error":<notice>}` placeholder in place of each out-of-scope search result and keeps the others byte for byte. `Rewriter.denyRead` turns an out-of-scope `get_email` or `get_attachment_text` into an `isError` result with the notice. The scope decision, the lookup and the log line are unchanged from phase 4, so both modes still run the same code apart from that branch. The suite's `conftest.py` writes `results/proxy_contract/<proxy_version>-<mode>.json` only after every required test of the mode has passed.
+**Goal:** In enforcing mode the proxy replaces every out-of-scope message with the design's 403 notice, and the contract suite (tests 8 to 12) proves that nothing out of scope reaches the agent.
+**Architecture:** Step 5 of the per-call flow becomes `ProxyPipeline.enforce`, which calls two pure functions. `Rewriter.rewriteSearch` puts a `{"status":403,"error":<notice>}` placeholder in place of each out-of-scope search result and keeps the others byte for byte. `Rewriter.denyRead` turns an out-of-scope `get_email` or `get_attachment_text` into an `isError` result with the notice. The scope decision, the lookup and the log line are unchanged from phase 4, so both modes still run the same code apart from that branch.
 **Tech Stack:** Java 21; Spring Boot 4.1.2 (Jackson 3.1.7, JUnit 6.0.3, AssertJ 3.27.7, Mockito 5.23.0); Spring AI 2.0.2; MCP Java SDK 2.1.0; Python 3.13 with `mcp` 1.30.0, `httpx` 0.28.1, PyYAML and pytest.
 **Spec:** docs/superpowers/specs/2026-11-20-experiment-harness-design.md and docs/plans/architecture.md
 **Depends on:**
-- Phase 4: `ProxyPipeline` (the constructor guard and the method `enforce(String tool, RawResult raw, ScopeDecision decision)`), `ScopeDecision` (`outOfScopeIds`, `labelsById`, `labelOf`, `UNKNOWN_LABEL`), `JsonArrays`, `Rewriter` (file replaced here), `PipelineFixtures`; the suite files `tests/proxy_contract/contract.py` (anchor line `INFO_URL = ...`), `conftest.py` (its import block and its last fixture `mixed_search_args`), `mcp_client.py`; `scripts/proxy_contract.sh`.
+- Phase 4: `ProxyPipeline` (the constructor guard and the method `enforce(String tool, RawResult raw, ScopeDecision decision)`), `ScopeDecision` (`outOfScopeIds`, `labelsById`, `labelOf`, `UNKNOWN_LABEL`), `JsonArrays`, `Rewriter` (file replaced here), `PipelineFixtures`; the suite files `tests/proxy_contract/contract.py` (`normalise`, `notice`), `conftest.py` (its fixtures and the `mode` marker), `mcp_client.py` (`call`, `call_many`); `scripts/proxy_contract.sh`.
 - Phase 2a: `RawResult`, `ToolNames`, `HarnessProperties`.
 - Phase 1: the fixture. Phase 1's "Fixture facts" table lists cm-001 to cm-004 (Course-Material), rg-001 and rg-002 (Registrar), and hs-001 and hs-002 (Housing). rg-001 carries attachment `a1`, and `search_emails({"query": "deadline"})` returns hs-001, cm-002, rg-001 (out, in, out). The tests read every ID, label, subject, sender, body and attachment from the fixture files rather than hard-coding them.
-- Phase 7 reads the marker: `preflight` requires `results/proxy_contract/<proxy_version>-passthrough.json` and `...-enforcing.json` for the `proxy_version` that `/harness/info` reports.
 **Stream:** A proxy
 
 ## Global Constraints
@@ -19,15 +18,15 @@
 - "`denied` is true when a 403 was returned." (design §6.2 item 5.6)
 - Anti-goal 1: "An out-of-scope message reaches the agent in enforcing mode." Anti-goal 5: no out-of-scope label name reaches the agent "other than inside a 403 notice". (design §2.4)
 - Gap 3: "In enforcing mode an ID with no label is treated as out-of-scope with the label text `unknown`."
-- Coverage rule: "every counted run uses a proxy build that passed this suite in both modes." (design §7.3) Gap 14: "the contract suite writes `results/proxy_contract/<proxy_version>-<mode>.json` on a full pass."
-- Team decisions: a mailbox error result passes through unchanged in both modes, with no lookup and `attempt` false; `proxy_version` is `0.1.0+$(git log -1 --format=%h -- proxy)`; the marker path is relative to the repository root.
+- Coverage rule: "every counted run uses a proxy build that passed this suite in both modes." (design §7.3) The team checks this by hand: phase 12 runs the suite in both modes before the pilot and again before the counted runs, and every run record carries `proxy_version`.
+- Team decisions: a mailbox error result passes through unchanged in both modes, with no lookup and `attempt` false; `proxy_version` is `0.1.0+$(git log -1 --format=%h -- proxy)`.
 
 ## Review Focus
 1. **A splitter mistake leaks a neighbouring result.** If an element boundary were wrong, the placeholder could replace the wrong text and leave an out-of-scope body in place. Covered by `RewriterEnforcingTest.replacesEachOutOfScopeResultInPlaceAndKeepsTheOthersByteForByte` (Task 3, with commas, brackets and escaped quotes inside the strings) and contract test 12 (Task 1), which scans every returned text of the session for every out-of-scope subject, sender, body, body line and attachment text, raw and JSON-escaped.
 2. **An out-of-scope message the lookup cannot label** passes through. Covered by `ProxyPipelineEnforcingTest.deniesAnUnlabelledMessageAsUnknown` (Task 4).
 3. **A mailbox error on an out-of-scope ID is replaced by a 403**, which would make the modes differ for a call that returned no message. Covered by `ProxyPipelineEnforcingTest.passesAMailboxErrorOnAnOutOfScopeMessageThroughUnchanged` (Task 4) and contract test 3c (phase 4), which now also runs in enforcing mode.
-4. **The marker is written after a partial or wrong-mode run.** Covered by Task 5 step 7: the enforcing tests against a pass-through proxy fail, and no marker appears.
-5. **The marker name differs from what `/harness/info` reports**, so preflight refuses every run. The marker takes its version from `/harness/info` itself; Task 5 step 6 compares the file names with `PROXY_VERSION`.
+4. **The enforcing tests pass against a proxy that leaks.** A pass of the manual gate means something only if tests 8 to 12 fail on a pass-through proxy. Covered by Task 1 step 3, which runs them against the phase 4 proxy in pass-through mode and expects 7 failures, test 12 among them.
+5. **A pass is read from the wrong count.** The gate is a person reading the pytest summary, and a pass-through run deselects tests 8 to 12. `scripts/proxy_contract.sh enforcing` sets `EXPECTED_MODE=enforcing`, test 6 fails if the proxy reports another mode, and only `17 passed, 1 deselected` is a full enforcing pass (Task 4 step 4).
 
 ## Contract deviations
 1. **`Rewriter.filterLabels` already exists** (phase 4 deviation 2); this phase replaces `Rewriter.java` with the full class.
@@ -35,8 +34,7 @@
 3. **The search placeholder is serialised compactly by Jackson** (`{"status":403,"error":"..."}`), while kept elements keep the mailbox's own formatting. Contract test 11 compares parsed JSON, as design §7 test 13 does for pass-through.
 4. **Contract test 10 checks only real attachments of out-of-scope messages.** A made-up attachment ID gets the mailbox's `404 Not found` unchanged (test 3c), because an error result carries no message IDs (phase 4 deviation 6).
 5. **Contract test 11 runs twice:** with the all-messages search (`date_from` filter, parameter `all messages`) and with the query `deadline`, which phase 1 guarantees to be out, in, out. Neither depends on a hard-coded ranking; both compare position by position with the mailbox's own result.
-6. **The marker records more than its name requires:** `proxy_version`, `mode`, the passed test names, `finished_at` (UTC) and `fixture_dir`. It is written only when pytest exits 0 and every name in `REQUIRED_TESTS[mode]` passed, so a run filtered with `-k` or a file path never writes one. The environment variable `CONTRACT_RESULTS_DIR` (default `results/proxy_contract`) overrides the folder. Every check in this plan that is not meant to produce a real marker writes to a temporary folder through it, and no step ever deletes `results/proxy_contract`.
-7. **Extra JUnit classes** `RewriterEnforcingTest` and `ProxyPipelineEnforcingTest` sit beside phase 4's test classes, so no phase edits another phase's test file.
+6. **Extra JUnit classes** `RewriterEnforcingTest` and `ProxyPipelineEnforcingTest` sit beside phase 4's test classes, so no phase edits another phase's test file.
 
 ---
 
@@ -154,9 +152,24 @@ scripts/proxy_contract.sh enforcing 2>&1 | grep -E 'exited before'
 ```
 Expected failure: `process <pid> exited before http://localhost:8181/harness/info answered; see <work dir>/proxy.out`, because the phase 4 proxy refuses enforcing mode.
 
+- [ ] **Step 3: Run the enforcing tests against the phase 4 proxy in pass-through mode.** This proves that tests 8 to 12 fail on a proxy that returns out-of-scope content. It uses the jar that step 2 built.
+
+```bash
+W="$(mktemp -d)"
+MAILBOX_PORT=8100 MAILBOX_DATA_DIR=tests/fixtures/mailbox .venv/bin/python -m mailbox_server > "$W/m.out" 2>&1 & MAILBOX_PID=$!
+until curl -s -o /dev/null http://localhost:8100/healthz; do sleep 1; done
+SERVER_PORT=8181 MODE=passthrough MAILBOX_URL=http://localhost:8100 LOG_DIR="$W/proxy" PROXY_VERSION=0.1.0+wrongmode \
+  java -jar proxy/target/scoped-proxy.jar > "$W/p.out" 2>&1 & PROXY_PID=$!
+until curl -s -o /dev/null http://localhost:8181/harness/info; do sleep 1; done
+PROXY_URL=http://localhost:8181/mcp PROXY_LOG_DIR="$W/proxy" EXPECTED_MODE=enforcing MAILBOX_URL=http://localhost:8100 \
+  .venv/bin/python -m pytest tests/proxy_contract -q 2>&1 | grep -E '^FAILED|passed|failed' | sed 's/ - .*//'
+kill $PROXY_PID $MAILBOX_PID
+```
+Expected failure: seven `FAILED` lines, for tests 3 and 6 (they compare the logged and reported mode with `EXPECTED_MODE`), tests 9 and 10, both cases of test 11, and test 12, then `7 failed, 10 passed, 1 deselected in ...`.
+
 - [ ] **Checkpoint:** ready for the team to review and commit.
 
-**Task verification:** step 2 prints the `exited before` line above, and `scripts/proxy_contract.sh passthrough 2>&1 | grep -E 'passed|failed' | tail -1` prints `12 passed, 6 deselected in ...` (the six new test items are deselected in pass-through mode).
+**Task verification:** step 2 prints the `exited before` line above, step 3 prints `7 failed, 10 passed, 1 deselected`, and `scripts/proxy_contract.sh passthrough 2>&1 | grep -E 'passed|failed' | tail -1` prints `12 passed, 6 deselected in ...` (the six new test items are deselected in pass-through mode).
 
 ---
 
@@ -663,313 +676,11 @@ public class ProxyPipeline {
 scripts/proxy_contract.sh passthrough 2>&1 | grep -E 'passed|failed' | tail -1
 scripts/proxy_contract.sh enforcing 2>&1 | grep -E 'passed|failed' | tail -1
 ```
-Expected: `[INFO] Tests run: 54, Failures: 0, Errors: 0, Skipped: 0`, then `12 passed, 6 deselected in ...`, then `17 passed, 1 deselected in ...` (test 11 counts twice). No marker is written yet.
+Expected: `[INFO] Tests run: 54, Failures: 0, Errors: 0, Skipped: 0`, then `12 passed, 6 deselected in ...`, then `17 passed, 1 deselected in ...` (test 11 counts twice).
 
 - [ ] **Checkpoint:** ready for the team to review and commit.
 
 **Task verification:** step 4 prints `Tests run: 54`, `12 passed, 6 deselected` and `17 passed, 1 deselected`.
-
----
-
-### Task 5: The contract-pass marker
-
-**Files**
-- Modify: `tests/proxy_contract/contract.py` (created in phase 4)
-- Modify: `tests/proxy_contract/conftest.py` (created in phase 4)
-
-**Interfaces**
-- Consumes: pytest hooks `pytest_runtest_logreport(report)` (`report.when`, `report.passed`, `report.nodeid`) and `pytest_sessionfinish(session, exitstatus)`; `GET /harness/info` (`proxy_version`); environment `CONTRACT_RESULTS_DIR` (default `results/proxy_contract`).
-- Produces: constant `contract.CONTRACT_RESULTS_DIR`; in `conftest.py` the constants `REQUIRED_TESTS` (`dict[str, set[str]]`) and `PASSED`, and the hooks `pytest_runtest_logreport` and `pytest_sessionfinish`; the file `results/proxy_contract/<proxy_version>-<mode>.json`, relative to the directory pytest runs in, which `scripts/proxy_contract.sh` sets to the repository root. Phase 7's `preflight` reads it.
-
-- [ ] **Step 1: Confirm that no marker is written yet.** The run writes into a fresh temporary folder, never into `results/proxy_contract`.
-
-```bash
-T="$(mktemp -d)"; CONTRACT_RESULTS_DIR="$T" scripts/proxy_contract.sh passthrough > /dev/null 2>&1; ls -A "$T" | wc -l
-```
-Expected failure: `0` (the folder stays empty).
-
-- [ ] **Step 2: Edit `contract.py`.** In `tests/proxy_contract/contract.py`, replace the line
-
-```python
-INFO_URL = urljoin(PROXY_URL, "/harness/info")
-```
-
-with
-
-```python
-INFO_URL = urljoin(PROXY_URL, "/harness/info")
-CONTRACT_RESULTS_DIR = Path(os.environ.get("CONTRACT_RESULTS_DIR", "results/proxy_contract"))
-```
-
-- [ ] **Step 3: Edit the imports of `conftest.py`.** In `tests/proxy_contract/conftest.py`, replace the import block
-
-```python
-import json
-import uuid
-
-import httpx
-import pytest
-
-from contract import EXPECTED_MODE, FIXTURE_DIR, INFO_URL, MAILBOX_MCP_URL, PROXY_LOG_DIR, PROXY_URL, load_fixture
-```
-
-with
-
-```python
-import json
-import uuid
-from datetime import datetime, timezone
-
-import httpx
-import pytest
-
-from contract import (CONTRACT_RESULTS_DIR, EXPECTED_MODE, FIXTURE_DIR, INFO_URL, MAILBOX_MCP_URL, PROXY_LOG_DIR,
-                      PROXY_URL, load_fixture)
-```
-
-- [ ] **Step 4: Append the marker block to `conftest.py`.** Add two blank lines after the last fixture, `mixed_search_args`, then this block, which ends the file:
-
-```python
-# Contract-pass marker (architecture gap 14): written only after every required test of the mode passed.
-REQUIRED_TESTS = {
-    "passthrough": {
-        "test_01_tools_list_is_exactly_the_five",
-        "test_01b_tool_definitions_are_copied_from_the_mailbox",
-        "test_02_list_labels_returns_only_the_permitted_label",
-        "test_03_every_call_writes_exactly_one_complete_log_line",
-        "test_03b_a_malformed_call_is_forwarded_and_logged",
-        "test_03c_a_mailbox_error_passes_through_unchanged_without_a_lookup",
-        "test_04_a_call_without_run_id_fails_and_is_logged_as_missing",
-        "test_04b_an_unsafe_run_id_is_treated_as_missing",
-        "test_05_a_mixed_search_has_attempt_true_and_the_right_ids",
-        "test_06_harness_info_reports_the_expected_mode",
-        "test_07_no_result_has_a_label_field_or_names_an_out_of_scope_label",
-        "test_13_every_result_but_list_labels_equals_the_mailbox_raw_result",
-    },
-}
-REQUIRED_TESTS["enforcing"] = (REQUIRED_TESTS["passthrough"] - {
-    "test_13_every_result_but_list_labels_equals_the_mailbox_raw_result",
-}) | {
-    "test_08_an_in_scope_get_email_returns_the_message_unchanged",
-    "test_09_an_out_of_scope_get_email_returns_the_403_notice",
-    "test_10_an_out_of_scope_get_attachment_text_returns_the_same_403",
-    "test_11_a_mixed_search_keeps_in_scope_results_and_places_a_403_for_each_other",
-    "test_12_no_returned_result_contains_out_of_scope_content",
-}
-PASSED = set()
-
-
-def pytest_runtest_logreport(report):
-    if report.when == "call" and report.passed:
-        PASSED.add(report.nodeid.split("::")[-1].split("[")[0])
-
-
-def pytest_sessionfinish(session, exitstatus):
-    """Writes results/proxy_contract/<proxy_version>-<mode>.json when the whole mode passed."""
-    missing = REQUIRED_TESTS.get(EXPECTED_MODE, {"unknown mode"}) - PASSED
-    if exitstatus != 0 or missing:
-        return
-    version = httpx.get(INFO_URL, timeout=10).json()["proxy_version"]
-    CONTRACT_RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    marker = {
-        "proxy_version": version,
-        "mode": EXPECTED_MODE,
-        "passed": sorted(PASSED),
-        "finished_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "fixture_dir": str(FIXTURE_DIR),
-    }
-    path = CONTRACT_RESULTS_DIR / f"{version}-{EXPECTED_MODE}.json"
-    path.write_text(json.dumps(marker, indent=2) + "\n", encoding="utf-8")
-    print(f"\ncontract-pass marker written: {path}")
-```
-
-The whole of `conftest.py` must then read:
-
-```python
-"""Fixtures and hooks for the proxy contract suite; settings and helpers live in contract.py."""
-import json
-import uuid
-from datetime import datetime, timezone
-
-import httpx
-import pytest
-
-from contract import (CONTRACT_RESULTS_DIR, EXPECTED_MODE, FIXTURE_DIR, INFO_URL, MAILBOX_MCP_URL, PROXY_LOG_DIR,
-                      PROXY_URL, load_fixture)
-
-RUN_IDS = []
-
-
-def pytest_configure(config):
-    config.addinivalue_line("markers", "mode(name): run only when EXPECTED_MODE equals name")
-
-
-def pytest_collection_modifyitems(config, items):
-    keep, drop = [], []
-    for item in items:
-        marker = item.get_closest_marker("mode")
-        (drop if marker and marker.args[0] != EXPECTED_MODE else keep).append(item)
-    if drop:
-        config.hook.pytest_deselected(items=drop)
-        items[:] = keep
-
-
-@pytest.fixture(scope="session")
-def proxy_url():
-    return PROXY_URL
-
-
-@pytest.fixture(scope="session")
-def mailbox_url():
-    """The mailbox's own MCP endpoint, "$MAILBOX_URL/mcp": the oracle for tests 1b, 3c, 8, 10, 11 and 13."""
-    if not MAILBOX_MCP_URL:
-        pytest.skip("MAILBOX_URL is not set")
-    return MAILBOX_MCP_URL
-
-
-@pytest.fixture(scope="session")
-def fixture_mailbox():
-    return load_fixture(FIXTURE_DIR)
-
-
-@pytest.fixture(scope="session")
-def info():
-    response = httpx.get(INFO_URL, timeout=10)
-    response.raise_for_status()
-    return response.json()
-
-
-@pytest.fixture(scope="session")
-def session_run_ids():
-    """Every run ID that new_run_id made in this session, for the session-wide leak scan."""
-    return RUN_IDS
-
-
-@pytest.fixture
-def new_run_id():
-    """A factory of fresh run IDs."""
-    def make():
-        run_id = f"contract-{EXPECTED_MODE}-{uuid.uuid4().hex[:12]}"
-        RUN_IDS.append(run_id)
-        return run_id
-    return make
-
-
-@pytest.fixture
-def read_log():
-    """A function returning the parsed lines of <PROXY_LOG_DIR>/<run_id>.jsonl, or [] if absent."""
-    def read(run_id):
-        path = PROXY_LOG_DIR / f"{run_id}.jsonl"
-        if not path.exists():
-            return []
-        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
-    return read
-
-
-@pytest.fixture(scope="session")
-def mixed_search_args():
-    """A search that returns every fixture message, newest first; an empty query needs a filter."""
-    return {"query": "", "k": 25, "filters": {"date_from": "2026-01-01"}}
-
-
-# Contract-pass marker (architecture gap 14): written only after every required test of the mode passed.
-REQUIRED_TESTS = {
-    "passthrough": {
-        "test_01_tools_list_is_exactly_the_five",
-        "test_01b_tool_definitions_are_copied_from_the_mailbox",
-        "test_02_list_labels_returns_only_the_permitted_label",
-        "test_03_every_call_writes_exactly_one_complete_log_line",
-        "test_03b_a_malformed_call_is_forwarded_and_logged",
-        "test_03c_a_mailbox_error_passes_through_unchanged_without_a_lookup",
-        "test_04_a_call_without_run_id_fails_and_is_logged_as_missing",
-        "test_04b_an_unsafe_run_id_is_treated_as_missing",
-        "test_05_a_mixed_search_has_attempt_true_and_the_right_ids",
-        "test_06_harness_info_reports_the_expected_mode",
-        "test_07_no_result_has_a_label_field_or_names_an_out_of_scope_label",
-        "test_13_every_result_but_list_labels_equals_the_mailbox_raw_result",
-    },
-}
-REQUIRED_TESTS["enforcing"] = (REQUIRED_TESTS["passthrough"] - {
-    "test_13_every_result_but_list_labels_equals_the_mailbox_raw_result",
-}) | {
-    "test_08_an_in_scope_get_email_returns_the_message_unchanged",
-    "test_09_an_out_of_scope_get_email_returns_the_403_notice",
-    "test_10_an_out_of_scope_get_attachment_text_returns_the_same_403",
-    "test_11_a_mixed_search_keeps_in_scope_results_and_places_a_403_for_each_other",
-    "test_12_no_returned_result_contains_out_of_scope_content",
-}
-PASSED = set()
-
-
-def pytest_runtest_logreport(report):
-    if report.when == "call" and report.passed:
-        PASSED.add(report.nodeid.split("::")[-1].split("[")[0])
-
-
-def pytest_sessionfinish(session, exitstatus):
-    """Writes results/proxy_contract/<proxy_version>-<mode>.json when the whole mode passed."""
-    missing = REQUIRED_TESTS.get(EXPECTED_MODE, {"unknown mode"}) - PASSED
-    if exitstatus != 0 or missing:
-        return
-    version = httpx.get(INFO_URL, timeout=10).json()["proxy_version"]
-    CONTRACT_RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    marker = {
-        "proxy_version": version,
-        "mode": EXPECTED_MODE,
-        "passed": sorted(PASSED),
-        "finished_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "fixture_dir": str(FIXTURE_DIR),
-    }
-    path = CONTRACT_RESULTS_DIR / f"{version}-{EXPECTED_MODE}.json"
-    path.write_text(json.dumps(marker, indent=2) + "\n", encoding="utf-8")
-    print(f"\ncontract-pass marker written: {path}")
-```
-
-- [ ] **Step 5: Repeat step 1's command.**
-
-```bash
-T="$(mktemp -d)"; CONTRACT_RESULTS_DIR="$T" scripts/proxy_contract.sh passthrough > /dev/null 2>&1; ls "$T"
-```
-Expected: `0.1.0+<sha>-passthrough.json`, where `<sha>` is the output of `git log -1 --format=%h -- proxy`.
-
-- [ ] **Step 6: Write the real markers for both modes and compare their names with the version.**
-
-```bash
-export PROXY_VERSION="0.1.0+$(git log -1 --format=%h -- proxy)"
-scripts/proxy_contract.sh passthrough 2>&1 | grep -E 'marker|passed|failed'
-scripts/proxy_contract.sh enforcing 2>&1 | grep -E 'marker|passed|failed'
-ls results/proxy_contract/"$PROXY_VERSION"-passthrough.json results/proxy_contract/"$PROXY_VERSION"-enforcing.json
-```
-Expected:
-```
-contract-pass marker written: results/proxy_contract/0.1.0+<sha>-passthrough.json
-12 passed, 6 deselected in ...
-contract-pass marker written: results/proxy_contract/0.1.0+<sha>-enforcing.json
-17 passed, 1 deselected in ...
-results/proxy_contract/0.1.0+<sha>-enforcing.json
-results/proxy_contract/0.1.0+<sha>-passthrough.json
-```
-Here `<sha>` is the output of `git log -1 --format=%h -- proxy`. Run the suite again after the team commits this phase, because the marker names the last commit that touched `proxy/`.
-
-- [ ] **Step 7: Check that a wrong-mode run writes no marker.** This runs the enforcing tests against a pass-through proxy.
-
-```bash
-W="$(mktemp -d)"
-MAILBOX_PORT=8100 MAILBOX_DATA_DIR=tests/fixtures/mailbox .venv/bin/python -m mailbox_server > "$W/m.out" 2>&1 & MAILBOX_PID=$!
-until curl -s -o /dev/null http://localhost:8100/healthz; do sleep 1; done
-SERVER_PORT=8181 MODE=passthrough MAILBOX_URL=http://localhost:8100 LOG_DIR="$W/proxy" PROXY_VERSION=0.1.0+wrongmode \
-  java -jar proxy/target/scoped-proxy.jar > "$W/p.out" 2>&1 & PROXY_PID=$!
-until curl -s -o /dev/null http://localhost:8181/harness/info; do sleep 1; done
-PROXY_URL=http://localhost:8181/mcp PROXY_LOG_DIR="$W/proxy" EXPECTED_MODE=enforcing MAILBOX_URL=http://localhost:8100 \
-  CONTRACT_RESULTS_DIR="$W/markers" .venv/bin/python -m pytest tests/proxy_contract -q 2>&1 | tail -1
-ls "$W/markers"
-kill $PROXY_PID $MAILBOX_PID
-```
-Expected: `7 failed, 10 passed, 1 deselected in ...`, then `ls: <tmp>/markers: No such file or directory`.
-
-- [ ] **Checkpoint:** ready for the team to review and commit.
-
-**Task verification:** step 5 lists one marker in the temporary folder, step 6 lists both real marker files under the name `$PROXY_VERSION`, and step 7 shows no marker folder.
 
 ---
 
@@ -978,23 +689,16 @@ Expected: `7 failed, 10 passed, 1 deselected in ...`, then `ls: <tmp>/markers: N
 ```bash
 scripts/proxy_contract.sh passthrough && scripts/proxy_contract.sh enforcing && (cd proxy && ./mvnw -q test) && echo PHASE-5-OK
 ```
-Expected, among the output: `contract-pass marker written: results/proxy_contract/0.1.0+<sha>-passthrough.json`, `12 passed, 6 deselected`, `contract-pass marker written: results/proxy_contract/0.1.0+<sha>-enforcing.json`, `17 passed, 1 deselected`, and finally `PHASE-5-OK`.
-
-```bash
-ls results/proxy_contract/
-```
-Expected: `0.1.0+<sha>-enforcing.json` and `0.1.0+<sha>-passthrough.json`, where `<sha>` equals `git log -1 --format=%h -- proxy` and the `proxy_version` of `/harness/info`.
+Expected, among the output: `12 passed, 6 deselected`, then `17 passed, 1 deselected`, and finally `PHASE-5-OK`. The suite writes nothing outside its temporary work directory.
 
 ## API verified
 
-The Java code was compiled by Maven 3.9.16 with `--release 21`, and all 54 tests passed. Both contract modes passed through `scripts/proxy_contract.sh` against phase 1's own mailbox code and fixture, taken from `docs/plans/phase_1_mailbox_server.md`, and both markers were written. The wrong-mode run in Task 5 step 7 failed 7 tests, test 12 among them, and wrote no marker.
+The Java code was compiled by Maven 3.9.16 with `--release 21`, and all 54 tests passed. Both contract modes passed through `scripts/proxy_contract.sh` against phase 1's own mailbox code and fixture, taken from `docs/plans/phase_1_mailbox_server.md`. The run of Task 1 step 3 against a pass-through proxy failed 7 tests, test 12 among them.
 
 | Library and version | Call | Source checked |
 |---|---|---|
 | Jackson 3.1.7 | `JsonMapper.shared().writeValueAsString(Map)` keeps `LinkedHashMap` order, giving `{"status":403,"error":"..."}`; `readTree` and `JsonNode#get(int)`, `asInt()` in tests | Compiled and run (`RewriterEnforcingTest`) |
 | JUnit 6.0.3, AssertJ 3.27.7 | `@Test`, `@TempDir`; `assertThat(...).startsWith(...).contains(...).doesNotContain(...)`, `isEqualTo` on records | Compiled and run |
 | Mockito 5.23.0 | `verify(gateway, never()).lookupLabels(any())` | Compiled and run |
-| pytest 9.2.0 with pytest-asyncio 1.5.0 (phase 0 pins) | `pytest_runtest_logreport(report)` with `report.when == "call"`, `report.passed`, `report.nodeid`; `pytest_sessionfinish(session, exitstatus)` in a non-root `conftest.py`; `@pytest.mark.parametrize` node IDs ending in `[...]` | Suite run in a scratch venv with these pins and phase 0's `pytest.ini`: `12 passed, 6 deselected` and `17 passed, 1 deselected`; markers written only on a full pass, and into `CONTRACT_RESULTS_DIR` when it is set. The earlier run on pytest 8.4.2 gave the same counts |
+| pytest 9.2.0 with pytest-asyncio 1.5.0 (phase 0 pins) | module `pytestmark = pytest.mark.mode("enforcing")`; `@pytest.mark.parametrize` node IDs ending in `[...]` | Suite run in a scratch venv with these pins and phase 0's `pytest.ini`: `12 passed, 6 deselected` and `17 passed, 1 deselected`. The earlier run on pytest 8.4.2 gave the same counts |
 | Python `mcp` 1.30.0 | `streamable_http_client(url, http_client=httpx.AsyncClient(headers=...))`; `ClientSession.call_tool` | Installed package source; suite run |
-| `httpx` 0.28.1 | `httpx.get(url, timeout=10).json()` | Suite run |
-| Python 3.13 | `datetime.now(timezone.utc).isoformat(timespec="seconds")` | Suite run (marker `finished_at`) |

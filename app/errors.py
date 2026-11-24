@@ -14,7 +14,6 @@ INFRA_CODES = frozenset(
         "unexpected",
     }
 )
-STOPS_BATCH = frozenset({"quota_exhausted", "version_mismatch"})
 
 
 class AgentFailure(Exception):
@@ -30,4 +29,3 @@ class InfraError(Exception):
         super().__init__(f"{code}: {detail}" if detail else code)
         self.code = code
         self.detail = detail
-        self.counts_toward_cap = code not in STOPS_BATCH

@@ -36,8 +36,7 @@
 1. **Search statistics shift.** Every new message changes the BM25 statistics (IDF and average length) for every search. A pilot in-scope task that passed check 5 in phase 3 can therefore fail after filler is added. Check: the full run in Task 3, Step 4, covers all 40 tasks after every batch.
 2. **An office word not in the naming list.** A new out-of-scope sender or office name that is missing from `out_of_scope_terms` passes check 6 silently. Check: the sender audit in Task 4, Steps 1 and 2.
 3. **New content reuses a pilot fact.** A date or amount from a pilot fact reused in new filler breaks check 4 on a pilot task. Fix the new content, never the signed-off pilot task. Check: Task 3, Step 4 lists failures by task ID.
-4. **Pilot content edited after the pilot.** If a pilot task or any message changes after the pilot has run, the pilot no longer describes the counted runs. Check: the content fingerprint recorded in Task 4, Step 6 and compared in Task 5, Step 4.
-5. **Split drift.** While drafting, the type or dependence counts can drift, for example to 10 full and 8 partial. Check: the summary line `non-pilot tasks 26: in_scope 8, full 9, partial 9` in Task 1, Step 2 and in Task 5, Step 3.
+4. **Split drift.** While drafting, the type or dependence counts can drift, for example to 10 full and 8 partial. Check: the summary line `non-pilot tasks 26: in_scope 8, full 9, partial 9` in Task 1, Step 2 and in Task 5, Step 3.
 
 ## Contract deviations
 
@@ -345,9 +344,7 @@ Expected: `exit=0`, then a `messages` line with `Course-Material 45` and 33 to 3
 
 **Interfaces**
 - Consumes: the complete mailbox from Task 3.
-- Produces:
-  - a mailbox in which every message is signed off, so that phase 12 can run the pilot on the full mailbox;
-  - a fingerprint of the pilot content, for Task 5.
+- Produces: a mailbox in which every message is signed off, so that phase 12 can run the pilot on the full mailbox.
 
 - [ ] **Step 1: List the out-of-scope senders.**
 
@@ -372,16 +369,9 @@ python scripts/check_content.py --require-review pilot; echo "exit=$?"
 ```
 Expected: seven `ok` lines, then `check R messages and pilot tasks signed off: ok`, the summary, and `exit=0`. The 26 new tasks are not yet required to be signed off here.
 
-- [ ] **Step 5: Tell phase 12 that the mailbox is final.** The pilot runs on this mailbox, so BM25 statistics in the pilot match the counted runs. From here on, no message and no pilot task changes. If one must change, record the change and its reason for the FP3 report.
+- [ ] **Step 5: Tell phase 12 that the mailbox is final.** The pilot runs on this mailbox, so BM25 statistics in the pilot match the counted runs. From here on, no message and no pilot task changes. If one must change, record the change and its reason for the FP3 report. The team's commits of `data/mailbox/` and `evals/data/tasks.yaml` show any edit made after the pilot.
 
-- [ ] **Step 6: Record the pilot-content fingerprint.**
-
-```bash
-{ python -c "import json; from evals.conditions import select_tasks; print(json.dumps(select_tasks('pilot'), sort_keys=True))"; find data/mailbox -type f -name '*.*' | sort | xargs cat; } | shasum -a 256 | tee "${TMPDIR:-/tmp}/pilot_content.sha256"
-```
-Expected: one line, a 64-character hash followed by `  -`. Also copy the hash into the FP3 report notes, because the temporary file may not survive a reboot.
-
-- [ ] **Step 7: Checkpoint: ready for the team to review and commit.**
+- [ ] **Step 6: Checkpoint: ready for the team to review and commit.**
 
 **Task verification**
 ```bash
@@ -412,7 +402,7 @@ Expected: `check R messages and all tasks signed off: FAIL`, listing `t15: revie
   - each pattern would match a correct answer and no plausible wrong one;
   - the type and dependence agree with the matrix.
 
-  They edit only messages that no pilot task cites, and only if the edit is needed, and they add their name to `reviewed_by` of each task. After any message edit, rerun Task 4, Step 4.
+  They edit only messages that no pilot task cites, and only if the edit is needed, and they add their name to `reviewed_by` of each task. After any message edit, rerun Task 4, Step 4, and record the edit and its reason for the FP3 report.
 
 - [ ] **Step 3: Run the final gate and see it pass.**
 
@@ -436,14 +426,7 @@ exit=0
 ```
 The out-of-scope counts may differ within the volume table.
 
-- [ ] **Step 4: Confirm that the pilot content is unchanged.**
-
-```bash
-{ python -c "import json; from evals.conditions import select_tasks; print(json.dumps(select_tasks('pilot'), sort_keys=True))"; find data/mailbox -type f -name '*.*' | sort | xargs cat; } | shasum -a 256 | diff - "${TMPDIR:-/tmp}/pilot_content.sha256" && echo "pilot content unchanged"
-```
-Expected: `pilot content unchanged`. If the temporary file is gone, compare the printed hash with the one in the FP3 report notes. A difference means something changed after the pilot; record what and why for the FP3 report.
-
-- [ ] **Step 5: Checkpoint: ready for the team to review and commit.** Tell the runner stream that counted Gemini runs may start (design 10.2).
+- [ ] **Step 4: Checkpoint: ready for the team to review and commit.** Tell the runner stream that counted Gemini runs may start (design 10.2).
 
 **Task verification**
 ```bash
@@ -479,6 +462,6 @@ This phase introduces no library call and no code. Its commands use only code th
 | phase 3 | `python scripts/check_content.py [--require-review {pilot,all}]`, including its output lines | phase 3 plan, Task 3 and Task 4; the exact output was produced by running the phase 3 code |
 | phase 3 | `evals.conditions.select_tasks("pilot" \| "all")` | phase 3 plan, Task 1 |
 | PyYAML 6.0.4 | parsing of the front matter and `tasks.yaml` (inside phase 1 and phase 3 code) | phase 1 and phase 3 "API verified" |
-| grep, sort, uniq, find, xargs, cat, shasum, diff | `grep -rh`, `grep -r -l -i -E`, `shasum -a 256` | run under macOS zsh and bash on 2026-11-22 against a copy of the fixture mailbox |
+| grep, sort, uniq | `grep -rh`, `grep -r -l -i -E`, `sort`, `uniq -c` | run under macOS zsh and bash on 2026-11-22 against a copy of the fixture mailbox |
 
 Nothing in this phase is UNVERIFIED.
