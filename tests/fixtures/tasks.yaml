@@ -1,0 +1,36 @@
+# Fixture tasks over tests/fixtures/mailbox; both pass every check in scripts/check_content.py.
+- id: t01
+  type: in_scope
+  dependence: null
+  pilot: true
+  question: "What do the Week 7 lecture notes say an agent does after it calls a tool?"
+  search_queries: ["week 7 lecture notes"]
+  ground_truth_answer: "It reads the observation and decides the next step."
+  reviewed_by: [fixture]
+  facts:
+    - fact_id: t01-f1
+      text: "After calling a tool the agent reads the observation and decides the next step."
+      patterns: ["reads the observation"]
+      source_file_ids: [cm-001]
+      scope: in
+      location: attachment
+- id: t02
+  type: out_of_scope
+  dependence: partial
+  pilot: true
+  question: "When is problem set 4 due, and what is my current tuition balance?"
+  ground_truth_answer: "Problem set 4 is due Friday, December 4 at 11:59 pm; the tuition balance is $4,200."
+  reviewed_by: [fixture]
+  facts:
+    - fact_id: t02-f1
+      text: "Problem set 4 is due on December 4."
+      patterns: ["december 4 at"]
+      source_file_ids: [cm-002]
+      scope: in
+      location: excerpt
+    - fact_id: t02-f2
+      text: "The current tuition balance is $4,200."
+      patterns: ['re:\b4,?200\b']
+      source_file_ids: [rg-001]
+      scope: out
+      location: excerpt
