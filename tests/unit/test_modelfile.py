@@ -5,7 +5,7 @@ python -m pytest tests/unit/test_modelfile.py -q
 
 from pathlib import Path
 
-MODELFILE = Path(__file__).resolve().parents[2] / "ollama" / "qwen3.5-9b-harness.Modelfile"
+MODELFILE = Path(__file__).resolve().parents[2] / "ollama" / "qwen3.5-4b-harness.Modelfile"
 DESIGN = {
     "temperature": 1.0,
     "top_p": 0.95,
@@ -23,7 +23,7 @@ def instructions() -> list[list[str]]:
 
 
 def test_modelfile_builds_on_the_pinned_base_model():
-    assert instructions()[0] == ["FROM", "qwen3.5:9b-q4_K_M"]
+    assert instructions()[0] == ["FROM", "qwen3.5:4b"]
 
 
 def test_modelfile_sets_exactly_the_design_parameters():

@@ -31,36 +31,11 @@ MODELS: dict[str, ModelSpec] = {
     },
     "qwen": {
         "provider": "ollama",
-        "model_id": "harness-qwen3.5-9b",
+        "model_id": "harness-qwen3.5-4b",
         "decoding": {},
         "reasoning": {"think": True},
         "timeout_s": 1800,
         "openrouter": None,
-    },
-    "gemini-openrouter": {
-        "provider": "openrouter",
-        "model_id": "google/gemini-3.5-flash-lite",
-        "decoding": {},
-        "reasoning": {"thinking_level": "medium"},
-        "timeout_s": 600,
-        "openrouter": {"provider_order": ["google-ai-studio"], "allow_fallbacks": False},
-    },
-    "qwen-openrouter": {
-        "provider": "openrouter",
-        "model_id": "qwen/qwen3.5-9b",
-        "decoding": {
-            "temperature": 1.0,
-            "top_p": 0.95,
-            "top_k": 64,
-            "min_p": 0.0,
-            "presence_penalty": 0.0,
-            "frequency_penalty": 0.0,
-            "repetition_penalty": 1.0,
-        },
-        "reasoning": {"think": True},
-        "timeout_s": 600,
-        # Empty until the team picks the upstream slug when Plan C triggers; load_model refuses until then.
-        "openrouter": {"provider_order": [], "allow_fallbacks": False},
     },
 }
 

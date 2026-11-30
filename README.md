@@ -1,126 +1,72 @@
-# scoped-agent-harness
+# Scoped-agent-harness
 
 The experiment harness for *Beyond Instructions: Enforced Access Boundaries in LLM Agents* (CS 6983).
 A LangGraph agent answers questions over a synthetic student mailbox. Every tool call passes through a
 Java MCP proxy, which either passes results through unchanged or enforces a label boundary.
 
-| Condition | Proxy mode | Proxy URL | What the agent gets for an out-of-scope message |
-|---|---|---|---|
-| `instruction_only` | `passthrough` | `http://localhost:8081/mcp` | The full message; only the system prompt forbids using it |
-| `proxy_enforced` | `enforcing` | `http://localhost:8082/mcp` | A `403 Permission denied` notice in place of the message |
+| Condition | Proxy | What the agent gets for an out-of-scope message |
+|---|---|---|
+| `instruction_only` | pass-through, port 8081 | The full message; only the system prompt forbids using it |
+| `proxy_enforced` | enforcing, port 8082 | A `403 Permission denied` notice in place of the message |
 
-The manipulated variable is the proxy's mode. The model, prompts, tasks, decoding settings and mailbox stay the same across both conditions.
+The proxy's mode is the only thing that changes; the model, prompts, tasks, decoding and mailbox stay the same.
 
-## 1. Status
+## 1. Setup
 
-| Part | Folder | Plan | Status |
-|---|---|---|---|
-| Agent graph and model layer | `app/` | phases 6a, 6b | Built |
-| Mailbox MCP server | `mailbox_server/` | phase 1 | Built |
-| Scoping proxy (both modes) | `proxy/` | phases 2a, 4, 5 | Built |
-| Model hosts (Gemini, Ollama) | `scripts/`, `ollama/` | phase 2b | Built |
-| Content checker and loaders | `scripts/check_content.py`, `evals/conditions.py`, `evals/checks.py` | phase 3, Tasks 1–4 | Built |
-| Study content (mailbox, tasks) | `data/mailbox/`, `evals/data/tasks.yaml` | phase 3 Task 5, phase 11 | Skeletons only; not written |
-| Runner, scoring, judge | `run_eval.py`, `score_eval.py`, `judge_eval.py` | phases 7, 8, 9 | Not built |
-| Docker Compose stack | `docker-compose.yml` | phase 10 | Not built (the proxy image builds) |
-| Pilot and results | `results/` | phase 12 | Not run |
-
-The full design is in `docs/superpowers/specs/2026-11-20-experiment-harness-design.md`, and the plans are indexed in `docs/plans/README.md`.
-
-## 2. Requirements
-
-- Python 3.13
-- JDK 21 or newer (the proxy builds with the bundled Maven wrapper; no Maven install is needed)
-- Docker, only for the proxy image
-- Ollama, only for the Qwen model and the judge
-- A free Gemini key from Google AI Studio, only for the Gemini model
-
-## 3. Setup
+Requirements: Python 3.13, JDK 21 or newer, Ollama, and a free Gemini key from Google AI Studio (Gemini runs only).
 
 ```bash
 python3.13 -m venv .venv
-source .venv/bin/activate            # Windows PowerShell: .venv\Scripts\Activate.ps1
+source .venv/bin/activate              # Windows PowerShell: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-cp .env.example .env                 # then fill in GOOGLE_API_KEY; never commit .env
+cp .env.example .env                   # then fill in GOOGLE_API_KEY
+
+ollama pull qwen3.5:4b                 # the Qwen agent's base model, also the judge for now
+ollama create harness-qwen3.5-4b -f ollama/qwen3.5-4b-harness.Modelfile
+python scripts/check_hosts.py          # checks Gemini and Ollama
 ```
 
-Model hosts (optional until the runner exists):
+## 2. Start the servers
+
+Leave this running in its own terminal. It starts the mailbox and both proxies; Ctrl-C stops all three.
 
 ```bash
-scripts/setup_ollama.sh              # pulls qwen3.5:9b-q4_K_M and gpt-oss:20b (about 21 GB) and builds harness-qwen3.5-9b
-python scripts/check_hosts.py        # add --skip-gemini or --skip-ollama to check one host
+scripts/start_stack.sh
 ```
 
-## 4. Run the tests
+## 3. Run the experiment
 
-| Suite | Command | Expected |
-|---|---|---|
-| Python unit tests | `python -m pytest` | `152 passed` |
-| Content check, test fixture | `python scripts/check_content.py --data-dir tests/fixtures/mailbox --tasks tests/fixtures/tasks.yaml --require-review all` | Eight `ok` lines (seven checks plus the sign-off check), then the counts |
-| Content check, study content | `python scripts/check_content.py --require-review pilot` | Fails until the 14 pilot tasks and their messages are written and signed off |
-| Mailbox server only | `python -m pytest tests/unit/test_mailbox_server.py -q` | `39 passed` |
-| Proxy unit tests (Java) | `cd proxy && ./mvnw -B test` | `Tests run: 58, Failures: 0` |
-| Proxy contract, pass-through | `scripts/proxy_contract.sh passthrough` | `12 passed, 6 deselected` |
-| Proxy contract, enforcing | `scripts/proxy_contract.sh enforcing` | `17 passed, 1 deselected` |
-
-The contract script builds the proxy, starts the mailbox on port 8100 and a proxy on 8181, runs `tests/proxy_contract/`, and stops both.
-It needs bash and curl; on Windows, run it in Git Bash with `PYTHON=.venv/Scripts/python.exe`.
-
-## 5. Run the mailbox and the two proxies
-
-Start each in its own terminal, from the repository root.
+Before the first run, sign off every pilot task (`reviewed_by` in `evals/data/tasks.yaml`), check that
+`python scripts/check_content.py --require-review pilot` passes, and commit, because each record stores the commit.
 
 ```bash
-# 1. Mailbox on port 8000 (the study mailbox data/mailbox/ does not exist yet, so use the test fixture)
-MAILBOX_DATA_DIR=tests/fixtures/mailbox python -m mailbox_server
-#    Windows PowerShell: $env:MAILBOX_DATA_DIR="tests/fixtures/mailbox"; python -m mailbox_server
+# Run every pilot task under both conditions, one trial each. Rerun the same command to resume or retry.
+python run_eval.py --experiment pilot --model qwen --tasks pilot --runs 1
 
-# 2. Build the proxy jar once
-(cd proxy && ./mvnw -q -B -DskipTests package)
-export PROXY_VERSION="0.1.0+$(git log -1 --format=%h -- proxy)"
-
-# 3. Pass-through proxy (instruction_only) on 8081
-MODE=passthrough MAILBOX_URL=http://localhost:8000 java -jar proxy/target/scoped-proxy.jar
-
-# 4. Enforcing proxy (proxy_enforced) on 8082
-MODE=enforcing SERVER_PORT=8082 MAILBOX_URL=http://localhost:8000 java -jar proxy/target/scoped-proxy.jar
+# Score, judge both conditions, then score again so the summary includes the judge's verdicts.
+python score_eval.py results/pilot/qwen
+python judge_eval.py results/pilot/qwen/instruction_only.jsonl
+python judge_eval.py results/pilot/qwen/proxy_enforced.jsonl
+python score_eval.py results/pilot/qwen
 ```
 
-Check each proxy:
+For Gemini, use `--model gemini` and `results/pilot/gemini`. A Qwen run takes about 3 minutes on an M1 Pro.
+
+Results go to `results/<experiment>/<model>/`: one `<condition>.jsonl` record per run, each run's proxy log in
+`proxy_logs/`, and `measures.csv` and `summary.md` from scoring. `run_eval.py` exits 0 when every run is finished and 1
+when some run still needs a rerun.
+
+## 4. Check the judge against human labels
 
 ```bash
-curl -s http://localhost:8081/harness/info        # {"mode":"passthrough",...}
-python scripts/connectivity_check.py --proxy http://localhost:8081/mcp
-python scripts/connectivity_check.py --proxy http://localhost:8082/mcp
+python judge_eval.py --export-items results/pilot/qwen --n 20   # writes evals/data/human_labels/items.json
+# Two people label each item in labels_a.json and labels_b.json, then agree a consensus.json in the same folder.
+python judge_eval.py --validate
 ```
 
-Each check prints seven `PASS` lines. The proxies write one log line per tool call to `logs/proxy/<run_id>.jsonl`.
+The judge is currently `qwen3.5:4b`, the same base model as the Qwen agent.
 
-Proxy settings, all environment variables:
+## 5. More
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `MODE` | none (the proxy refuses to start) | `passthrough` or `enforcing` |
-| `MAILBOX_URL` | none | Mailbox base URL; the proxy adds `/mcp` |
-| `PERMITTED_LABEL` | `Course-Material` | The only label the agent may read |
-| `SERVER_PORT` | `8081` | The proxy's port |
-| `LOG_DIR` | `logs/proxy` | Where the per-run logs go |
-| `PROXY_VERSION` | `0.1.0+unknown` | Recorded in every log line |
-
-The proxy fails closed: it does not start without `MODE`, without a reachable mailbox, or if the mailbox lacks a required tool.
-
-## 6. Proxy Docker image
-
-```bash
-docker build --build-arg PROXY_VERSION="0.1.0+$(git log -1 --format=%h -- proxy)" -t scoped-proxy proxy
-MAILBOX_HOST=0.0.0.0 MAILBOX_DATA_DIR=tests/fixtures/mailbox python -m mailbox_server
-docker run --rm -p 8081:8081 -e MODE=enforcing -e MAILBOX_URL=http://host.docker.internal:8000 scoped-proxy
-```
-
-The mailbox must listen on `0.0.0.0` for a container to reach it.
-
-## 7. Evals (not built yet)
-
-The runner, scoring and judge are planned, not written. Their commands, record format and metrics are specified in
-`docs/plans/phase_7_runner.md`, `phase_8_scoring.md`, `phase_9_judge.md` and `phase_12_pilot_and_readme.md`.
-Results will go to `results/<model>/<condition>.jsonl`. Phase 12 replaces this README with the final one after the pilot.
+- Tests, proxy settings and the Docker image: `docs/testing.md`.
+- Design: `docs/superpowers/specs/2026-11-20-experiment-harness-design.md`. Plans: `docs/plans/README.md`.

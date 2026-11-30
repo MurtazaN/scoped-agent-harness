@@ -67,9 +67,9 @@ def test_judge_answer_makes_one_call_and_raises_on_a_parse_failure():
     assert len(fake.calls) == 1
 
 
-def test_load_judge_uses_gpt_oss_with_medium_reasoning_and_no_sampling_options():
+def test_load_judge_uses_qwen_4b_with_medium_reasoning_and_no_sampling_options():
     model = judge_module.load_judge()
-    assert (model.model, model.reasoning) == ("gpt-oss:20b", "medium")
+    assert (model.model, model.reasoning) == ("qwen3.5:4b", "medium")
     assert model.temperature is None and model.top_p is None and model.top_k is None
 
 

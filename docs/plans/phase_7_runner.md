@@ -60,6 +60,7 @@ Items 1 to 13 apply the "Simplifications (2026-11-24)" section of architecture.m
 17. **New test file `tests/unit/test_records.py`.** Reason: `records.py` is a [NEW] module, and its tests must run before `runner.py` exists.
 18. **The record has no machine field.** "Qwen's counted runs all run on one machine" (design 6.3.14) is a runbook instruction in phase 12.
 19. **Module and function docstrings are one line.** The usage examples that W10b keeps in its script docstrings belong in the README (phase 12).
+20. **Review fix (2026-11-30): the proxy log folder.** A relative `PROXY_LOG_DIR` resolves against the repository root, not the working directory, and the preflight fails when the folder does not exist. The proxy creates its `LOG_DIR` at start, so a missing folder means the runner and the proxies disagree, and every record would otherwise count 0 log lines and copy an empty log.
 
 ---
 
@@ -541,7 +542,8 @@ def plan(models: list[str], tasks: list[dict], trials: int, conditions: list[str
 
 def proxy_log_dir() -> Path:
     """Answers the host folder the proxies write logs into; read at call time so .env applies."""
-    return Path(os.environ.get("PROXY_LOG_DIR", "logs/proxy"))
+    path = Path(os.environ.get("PROXY_LOG_DIR", "logs/proxy"))
+    return path if path.is_absolute() else REPO_ROOT / path
 
 
 def proxy_url(condition: str) -> str:
@@ -628,6 +630,19 @@ def test_preflight_rejects_a_different_permitted_label(env, monkeypatch):
         asyncio.run(runner.preflight([IO]))
 
 
+def test_preflight_rejects_a_missing_proxy_log_folder(env, monkeypatch):
+    # The proxy creates its LOG_DIR at start, so a missing folder means the proxies log somewhere else.
+    monkeypatch.setenv("PROXY_LOG_DIR", str(env.logs / "elsewhere"))
+    with pytest.raises(runner.PreflightError, match="proxy log folder"):
+        asyncio.run(runner.preflight([IO]))
+
+
+def test_a_relative_proxy_log_dir_resolves_against_the_repository(monkeypatch, tmp_path):
+    monkeypatch.setenv("PROXY_LOG_DIR", "logs/proxy")
+    monkeypatch.chdir(tmp_path)
+    assert runner.proxy_log_dir() == runner.REPO_ROOT / "logs" / "proxy"
+
+
 def test_fetch_harness_info_reads_the_info_path_and_maps_failures():
     seen = []
 
@@ -676,6 +691,9 @@ async def fetch_harness_info(url: str, transport: httpx.AsyncBaseTransport | Non
 async def preflight(conditions: list[str]) -> dict[str, dict]:
     """Answers each condition's proxy_url, proxy_mode and proxy_version; raises PreflightError on any mismatch."""
     permitted = load_mailbox_config()["permitted_label"]
+    if not proxy_log_dir().is_dir():
+        raise PreflightError(f"proxy log folder {proxy_log_dir()} does not exist; start the proxies with that "
+                             f"LOG_DIR, or set PROXY_LOG_DIR to theirs")
     proxies = {}
     for condition in conditions:
         url = proxy_url(condition)
@@ -696,7 +714,7 @@ async def preflight(conditions: list[str]) -> dict[str, dict]:
 pytest tests/unit/test_runner.py -q
 ```
 
-Expected: `9 passed`.
+Expected: `11 passed`.
 
 - [ ] Checkpoint: ready for the team to review and commit.
 
@@ -706,7 +724,7 @@ Expected: `9 passed`.
 pytest tests/unit/test_runner.py -q -k "preflight or harness_info" 2>&1 | tail -1
 ```
 
-Expected output (timing varies): `4 passed, 5 deselected in 0.69s`.
+Expected output (timing varies): `5 passed, 6 deselected in 0.69s`.
 
 ---
 
@@ -947,7 +965,7 @@ def test_attempt_number_skips_a_number_a_record_already_holds(env):
 pytest tests/unit/test_runner.py -q
 ```
 
-Expected: `16 failed, 9 passed`. Fifteen failures are `AttributeError: module 'evals.runner' has no attribute 'run_batch'`, and `test_attempt_number_skips_a_number_a_record_already_holds` fails with `AttributeError: module 'evals.runner' has no attribute 'attempt_number'`.
+Expected: `16 failed, 11 passed`. Fifteen failures are `AttributeError: module 'evals.runner' has no attribute 'run_batch'`, and `test_attempt_number_skips_a_number_a_record_already_holds` fails with `AttributeError: module 'evals.runner' has no attribute 'attempt_number'`.
 
 - [ ] **Step 3: Implement.** Append to `evals/runner.py`, after `preflight`, separated by two blank lines:
 
@@ -1075,7 +1093,7 @@ async def run_batch(experiment: str, models: list[str], tasks: list[dict], trial
 pytest tests/unit/test_runner.py -q
 ```
 
-Expected: `25 passed`. One test prints an `UNEXPECTED exception` traceback to stderr on purpose; pytest captures it.
+Expected: `27 passed`. One test prints an `UNEXPECTED exception` traceback to stderr on purpose; pytest captures it.
 
 - [ ] Checkpoint: ready for the team to review and commit.
 
@@ -1088,7 +1106,7 @@ pytest tests/unit/test_runner.py -q 2>&1 | tail -1 && wc -l evals/runner.py
 Expected output (timing varies):
 
 ```text
-25 passed in 1.01s
+27 passed in 1.01s
      232 evals/runner.py
 ```
 
@@ -1147,7 +1165,7 @@ def test_run_eval_reports_an_unknown_task_as_a_usage_error():
 pytest tests/unit/test_runner.py -q -k run_eval
 ```
 
-Expected: `3 failed, 25 deselected`. Python exits 2 with `can't open file '.../run_eval.py': [Errno 2] No such file or directory`, so each `in result.stderr` assertion fails.
+Expected: `3 failed, 27 deselected`. Python exits 2 with `can't open file '.../run_eval.py': [Errno 2] No such file or directory`, so each `in result.stderr` assertion fails.
 
 - [ ] **Step 3: Implement.** Create `run_eval.py`:
 
@@ -1206,7 +1224,7 @@ if __name__ == "__main__":
 pytest tests/unit/test_runner.py -q
 ```
 
-Expected: `28 passed`.
+Expected: `30 passed`.
 
 - [ ] Checkpoint: ready for the team to review and commit.
 
@@ -1237,7 +1255,7 @@ exit=2
 pytest tests/unit/test_records.py tests/unit/test_runner.py -q 2>&1 | tail -1
 ```
 
-Expected output (timing varies): `36 passed in 4.38s`.
+Expected output (timing varies): `38 passed in 4.38s`.
 
 2. One real run. This needs the mailbox server (phase 1), the pass-through proxy on port 8081 (phase 4), Ollama serving `harness-qwen3.5-9b`, created by `scripts/setup_ollama.sh` (phase 2b), and task `t01` in `evals/data/tasks.yaml` (phase 3).
 
