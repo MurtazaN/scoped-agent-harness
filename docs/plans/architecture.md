@@ -217,7 +217,7 @@ Package root: `dev.scopedharness.proxy`. Boot 4 uses Jackson 3, so the plan writ
 | `config/McpServerConfig.java` | The `WebMvcStreamableServerTransportProvider` bean with the `contextExtractor`, and registration of the 5 specifications. |
 | `mcp/RunIdContext.java` | `RunIdContext.KEY`, `extract(HttpServletRequest) -> String`. Valid ID: `^[A-Za-z0-9._-]{1,200}$`. Anything else returns `"missing"`. |
 | `mcp/ToolNames.java` | The 5 agent tool names and `LOOKUP_LABELS`. |
-| `mcp/ToolCatalog.java` | At startup: `tools/list` from the mailbox, keep only the allow-list, fail if any of the five is absent. Builds the `SyncToolSpecification`s. |
+| `mcp/ToolCatalog.java` | At startup: `tools/list` from the mailbox, keep only the allow-list, fail if any of the five or `lookup_labels` is absent. Builds the `SyncToolSpecification`s. |
 | `mcp/MailboxGateway.java` | Wraps `McpSyncClient`: `call(tool, args) -> RawResult` and `lookupLabels(ids) -> Map<String,String>`. |
 | `core/RawResult.java` | Record `(boolean isError, String text)`. |
 | `core/ProxyPipeline.java` | `handle(runId, tool, args) -> RawResult`. The one code path from design 6.2 item 5. |

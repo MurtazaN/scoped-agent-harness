@@ -4,7 +4,7 @@
 
 **Goal:** A Java scoping proxy that copies the mailbox's five tool definitions at startup and forwards every call unchanged, plus a script that proves the agent → proxy → mailbox chain works on the three pinned MCP stacks.
 **Architecture:** One Spring Boot process runs Spring AI's MCP server (streamable HTTP at `/mcp`) and one MCP client connection named `mailbox`. At startup `ToolCatalog` lists the mailbox's tools, keeps the five agent tools and registers one `SyncToolSpecification` per tool; each call is forwarded through `MailboxGateway`. The `X-Run-Id` header already reaches the tool handler through the MCP transport context, so phase 4 only has to use it.
-**Tech Stack:** Java 21; Spring Boot 4.1.2 (Spring Framework 7.0.10, Jackson 3.1.7, JUnit 6.0.3, AssertJ 3.27.7, all managed by Boot); Spring AI 2.0.2 BOM with `spring-ai-starter-mcp-server-webmvc` and `spring-ai-starter-mcp-client`; MCP Java SDK 2.1.0 (`io.modelcontextprotocol.sdk:mcp`, from Spring AI); Maven 3.9.16 through Maven wrapper 3.3.4; Python 3.13 with `mcp` 1.30.0 and `httpx` 0.28.1; Docker base images `eclipse-temurin:21.0.13.1_2-jdk` and `-jre`.
+**Tech Stack:** Java 21; Spring Boot 4.1.2 (Spring Framework 7.0.10, Jackson 3.1.7, JUnit 6.0.3, AssertJ 3.27.7, all managed by Boot); Spring AI 2.0.2 BOM with `spring-ai-starter-mcp-server-webmvc` and `spring-ai-starter-mcp-client`; MCP Java SDK 2.1.0 (`io.modelcontextprotocol.sdk:mcp`, from Spring AI); Maven 3.9.16 through Maven wrapper 3.3.4; Python 3.13 with `mcp` 1.30.0 and `httpx` 0.28.1; Docker base images `eclipse-temurin:21.0.13_9-jdk` and `-jre`.
 **Spec:** docs/superpowers/specs/2026-11-20-experiment-harness-design.md and docs/plans/architecture.md
 **Depends on:**
 - Phase 0: `.venv` built from `requirements.txt` (`mcp==1.30.0`, `httpx`, `pyyaml`, `pytest`); `.gitignore` already ignores `proxy/target/` and `logs/`.
@@ -33,7 +33,7 @@
 ## Contract deviations
 1. **`RunIdContext` moves from phase 4 to this phase.** `McpServerConfig`'s `contextExtractor` (assigned here) needs it. Beyond `KEY` and `extract(HttpServletRequest)`, it adds `HEADER`, `MISSING`, `sanitize(String)`, `context(HttpServletRequest) -> McpTransportContext` and `of(McpTransportContext) -> String`. The extractor receives Spring's functional `ServerRequest`, so it calls `extract(request.servletRequest())`.
 2. **`MailboxGateway` is created complete here**, including `lookupLabels(List<String>) -> Map<String,String>` (first used in phase 4), plus `listTools()`. Phase 4 therefore does not edit it.
-3. **`ToolCatalog` also refuses a tool that declares an `outputSchema`** (gap 1 guard). It defines the functional interface `ToolCatalog.Handler`, which phase 4's `ProxyPipeline::handle` implements.
+3. **`ToolCatalog` also refuses a tool that declares an `outputSchema`** (gap 1 guard), and it stops startup when the mailbox lacks `lookup_labels` (added after the 2026-11-30 review: without it every scoped call fails in both modes while the runs still look normal). It defines the functional interface `ToolCatalog.Handler`, which phase 4's `ProxyPipeline::handle` implements.
 4. **`McpServerConfig` adds a `@Primary` `McpSyncServerCustomizer`** that calls `validateToolInputs(false)` and repeats `immediateExecution(true)`. MCP Java SDK 2.1.0 validates tool arguments against `inputSchema` by default and rejects a bad call before any handler runs, so that call would reach neither the mailbox nor the log (contract test 3b in phase 4 checks this). The mailbox validates the arguments itself, and the proxy forwards its error text. Spring AI 2.0.2 already defines a `McpSyncServerCustomizer` (`servletMcpSyncServerCustomizer`, which sets `immediateExecution(true)`) without `@ConditionalOnMissingBean`, and injects a single `Optional<McpSyncServerCustomizer>`. Ours must therefore be `@Primary` and must repeat that setting.
 5. **`HarnessProperties.mode` is a `String`** checked by the strict `Mode.parse`, with `modeValue()` returning the enum (see Review Focus 3).
 6. **`MAILBOX_URL` is a base URL** (`http://localhost:8000`, `http://mailbox:8000`), per the team decision; architecture §1.5 does not fix its form. Spring AI's streamable-HTTP connection uses `endpoint` (default `/mcp`) and joins the two with `URI.resolve`. A base that already ends in `/mcp` therefore also works; both forms were verified.
@@ -732,6 +732,14 @@ class ToolCatalogTest {
     }
 
     @Test
+    void failsWhenTheMailboxLacksLookupLabels() {
+        List<McpSchema.Tool> offered = new ArrayList<>(mailboxTools());
+        offered.removeIf(t -> t.name().equals("lookup_labels"));
+        assertThatThrownBy(() -> ToolCatalog.select(offered))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("lookup_labels");
+    }
+
+    @Test
     void failsWhenAToolDeclaresAnOutputSchema() {
         List<McpSchema.Tool> offered = new ArrayList<>(mailboxTools());
         offered.removeIf(t -> t.name().equals("get_email"));
@@ -789,11 +797,15 @@ public class ToolCatalog {
         this.tools = select(gateway.listTools());
     }
 
-    /** The allow-listed definitions in published order; a missing tool or an output schema stops startup. */
+    /** The allow-listed definitions in published order; a missing tool, lookup_labels included, or an output schema stops startup. */
     static List<McpSchema.Tool> select(List<McpSchema.Tool> offered) {
         Map<String, McpSchema.Tool> byName = new HashMap<>();
         for (McpSchema.Tool tool : offered) {
             byName.put(tool.name(), tool);
+        }
+        if (!byName.containsKey(ToolNames.LOOKUP_LABELS)) {
+            throw new IllegalStateException("the mailbox does not offer tool '" + ToolNames.LOOKUP_LABELS
+                    + "', which the proxy needs to read each message's label");
         }
         List<McpSchema.Tool> kept = new ArrayList<>();
         for (String name : ToolNames.AGENT_TOOLS) {
@@ -846,11 +858,11 @@ public class ToolCatalog {
 ```bash
 (cd proxy && ./mvnw -B test -Dtest=ToolCatalogTest | grep -E 'Tests run:|BUILD' | tail -2)
 ```
-Expected: `Tests run: 5, Failures: 0, Errors: 0, Skipped: 0` and `BUILD SUCCESS`.
+Expected: `Tests run: 6, Failures: 0, Errors: 0, Skipped: 0` and `BUILD SUCCESS`.
 
 - [ ] **Checkpoint:** ready for the team to review and commit.
 
-**Task verification:** `(cd proxy && ./mvnw -B test -Dtest=ToolCatalogTest | grep -E 'Tests run:|BUILD' | tail -2)` prints `Tests run: 5, Failures: 0, Errors: 0, Skipped: 0` and `BUILD SUCCESS`.
+**Task verification:** `(cd proxy && ./mvnw -B test -Dtest=ToolCatalogTest | grep -E 'Tests run:|BUILD' | tail -2)` prints `Tests run: 6, Failures: 0, Errors: 0, Skipped: 0` and `BUILD SUCCESS`.
 
 ---
 
@@ -879,12 +891,9 @@ Expected: `Tests run: 5, Failures: 0, Errors: 0, Skipped: 0` and `BUILD SUCCESS`
 - [ ] **Step 1: Write the check.**
 
 ```python
-"""Day-1 connectivity check of the agent -> proxy -> mailbox chain with the pinned MCP stacks.
+"""Day-1 check of the agent -> proxy -> mailbox chain: PASS, FAIL or SKIP per check, exit 1 on any FAIL.
 
-    python scripts/connectivity_check.py --proxy http://localhost:8081/mcp
-
-Prints PASS, FAIL or SKIP per check and exits 1 on any FAIL. get_attachment_text is skipped, not failed,
-when none of the first --k results carries an attachment, as on the real mailbox behind the enforcing proxy.
+get_attachment_text is skipped, not failed, when none of the first --k results carries an attachment.
 """
 import argparse
 import asyncio
@@ -956,7 +965,8 @@ async def run_checks(proxy_url, k, failures, skips):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Check the agent -> proxy -> mailbox MCP chain.")
+    parser = argparse.ArgumentParser(description="Check the agent -> proxy -> mailbox MCP chain.",
+                                     epilog="example: python scripts/connectivity_check.py --proxy http://localhost:8081/mcp")
     parser.add_argument("--proxy", required=True, help="proxy MCP URL, for example http://localhost:8081/mcp")
     parser.add_argument("--k", type=int, default=25, help="search results to scan; the mailbox clamps k to 1..25")
     args = parser.parse_args()
@@ -1159,7 +1169,7 @@ Expected failure: `ERROR: failed to build: failed to solve: failed to read docke
 ```dockerfile
 # The scoping proxy image: a Maven-wrapper build stage, then a JRE 21 runtime.
 #   docker build --build-arg PROXY_VERSION="0.1.0+$(git log -1 --format=%h -- proxy)" -t scoped-proxy proxy
-FROM eclipse-temurin:21.0.13.1_2-jdk AS build
+FROM eclipse-temurin:21.0.13_9-jdk AS build
 WORKDIR /src
 COPY mvnw pom.xml ./
 COPY .mvn .mvn
@@ -1167,7 +1177,7 @@ RUN sh mvnw -q -B dependency:go-offline
 COPY src src
 RUN sh mvnw -q -B -DskipTests package
 
-FROM eclipse-temurin:21.0.13.1_2-jre
+FROM eclipse-temurin:21.0.13_9-jre
 ARG PROXY_VERSION
 RUN test -n "$PROXY_VERSION" || (echo "build arg PROXY_VERSION is required, as 0.1.0+<git log -1 --format=%h -- proxy>" >&2 && exit 1)
 ENV PROXY_VERSION=$PROXY_VERSION \
@@ -1205,7 +1215,7 @@ Expected: the build succeeds, and the container prints `Client failed to initial
 ```bash
 (cd proxy && ./mvnw -B test | grep -E '^\[INFO\] Tests run: [0-9]+, Failures: [0-9]+, Errors: [0-9]+, Skipped: [0-9]+$|BUILD')
 ```
-Expected: `[INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0` and `[INFO] BUILD SUCCESS`.
+Expected: `[INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0` and `[INFO] BUILD SUCCESS`.
 
 ```bash
 (cd proxy && ./mvnw -q -B package)
@@ -1246,5 +1256,5 @@ Each row was checked against the pinned artifact's source (sources jars from Mav
 | Python `mcp` 1.30.0 | `streamable_http_client(url, *, http_client=None, terminate_on_close=True)`; `streamablehttp_client` is `@deprecated`; `ClientSession(read, write)`, `initialize()`, `list_tools()`, `call_tool(name, arguments=None, ...)` | `inspect.signature` on the installed package; `mcp/client/streamable_http.py` docstring; Context7 `/modelcontextprotocol/python-sdk/v1.30.0` (docs/client.md) |
 | `httpx` 0.28.1 | `AsyncClient(headers=..., timeout=Timeout(30.0, read=300.0))` | The values match `mcp.shared._httpx_utils.create_mcp_http_client` defaults in `mcp` 1.30.0 |
 | Connectivity check | Default run (7 `PASS`), `--k 1` (`SKIP` line, `all checks passed, 1 skipped`, exit 0), and a run through an enforcing proxy (all `PASS`) | Run against phase 1's mailbox and fixture with the 2a and the phase 5 jars |
-| Docker images | `eclipse-temurin:21.0.13.1_2-jdk`, `eclipse-temurin:21.0.13.1_2-jre`, `maven:3.9.16-eclipse-temurin-21` | Docker Hub tags API (all exist, updated 2026-11-20) |
+| Docker images | `eclipse-temurin:21.0.13_9-jdk`, `eclipse-temurin:21.0.13_9-jre`, `maven:3.9.16-eclipse-temurin-21` | Docker Hub tags API on 2026-11-30: `21.0.13_9` has `linux/amd64` and `linux/arm64`; the newer hotfix `21.0.13.1_2` has no `arm64` build and fails on Apple silicon. The image was built and run on Docker 29.8.1 |
 | Docker build | `proxy/Dockerfile` (Task 7) | **UNVERIFIED**: the Docker daemon was not running on the planning machine. The jar it packages and the start command it runs were verified natively. Fallback: if `dependency:go-offline` fails behind a mirror, delete that `RUN` line; the `package` step resolves the same dependencies. |

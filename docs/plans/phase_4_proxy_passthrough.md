@@ -1818,7 +1818,7 @@ public class HarnessInfoController {
 scripts/proxy_contract.sh passthrough 2>&1 | grep -E 'passed|failed' | tail -1
 (cd proxy && ./mvnw -B test | grep -E '^\[INFO\] Tests run: [0-9]+, Failures: [0-9]+, Errors: [0-9]+, Skipped: [0-9]+$')
 ```
-Expected: `12 passed in ...`, then `[INFO] Tests run: 44, Failures: 0, Errors: 0, Skipped: 0`.
+Expected: `12 passed in ...`, then `[INFO] Tests run: 45, Failures: 0, Errors: 0, Skipped: 0`.
 
 - [ ] **Step 5: Check that this phase refuses enforcing mode.**
 
@@ -1829,7 +1829,7 @@ Expected: `process <pid> exited before http://localhost:8181/harness/info answer
 
 - [ ] **Checkpoint:** ready for the team to review and commit.
 
-**Task verification:** step 4 prints `12 passed` and `Tests run: 44, Failures: 0, Errors: 0, Skipped: 0`.
+**Task verification:** step 4 prints `12 passed` and `Tests run: 45, Failures: 0, Errors: 0, Skipped: 0`.
 
 ---
 
@@ -1843,11 +1843,11 @@ Expected: the last pytest line is `12 passed in <seconds>s`, followed by `server
 ```bash
 (cd proxy && ./mvnw -B test | grep -E '^\[INFO\] Tests run: [0-9]+, Failures: [0-9]+, Errors: [0-9]+, Skipped: [0-9]+$|BUILD')
 ```
-Expected: `[INFO] Tests run: 44, Failures: 0, Errors: 0, Skipped: 0` and `[INFO] BUILD SUCCESS`.
+Expected: `[INFO] Tests run: 45, Failures: 0, Errors: 0, Skipped: 0` and `[INFO] BUILD SUCCESS`.
 
 ## API verified
 
-The Java code was compiled by Maven 3.9.16 with `--release 21` and its 44 tests passed. The contract suite passed through `scripts/proxy_contract.sh` against phase 1's own mailbox code and fixture, taken from `docs/plans/phase_1_mailbox_server.md`. Its red state in Task 1 was produced by running it against the phase 2a proxy.
+The Java code was compiled by Maven 3.9.16 with `--release 21` and its 45 tests passed. The contract suite passed through `scripts/proxy_contract.sh` against phase 1's own mailbox code and fixture, taken from `docs/plans/phase_1_mailbox_server.md`. Its red state in Task 1 was produced by running it against the phase 2a proxy.
 
 | Library and version | Call | Source checked |
 |---|---|---|
