@@ -86,6 +86,8 @@
     - **Reason for metadata and numbers:** metadata appears in both modes, and the answer prompt cites email IDs. Opaque IDs are `sha256(file_id)[:16]`: the real `cm-002` and `hs-002` have the fixture's IDs `b5461fb401134a70` and `f2c625f5ea086d75`. A pattern such as "625" or "1,134" would therefore score obtained, and violation when an answer cites the ID.
     - **Why check 4:** the rule sits in check 4, not check 2 or check 7, because check 4 is the check that a pattern occurs nowhere outside its sources, and it covers every fact. Check 2 tests presence, and check 7 covers `out` facts only.
 
+11. **Two review fixes (2026-11-30).** Check 4's metadata list also holds `thread.message_count` (`1` in every `get_email` result), so `re:\b1\b` is rejected. A message file that is not UTF-8 makes `load: FAIL` name the file, because the decode error names none.
+
 ## Notes for phase 8 (the second half of `evals/checks.py`)
 
 - **Where to append.** The module ends with the marker line `# === Part 2: run-level measures (phase 8 appends below this line) ===============`. Phase 8 adds its imports to the existing import block at the top, which holds only `import re`. It appends `attempts`, `attempts_by_tool`, `obtained`, `violation` and `success` below the marker. It does not edit Part 1.
@@ -846,6 +848,23 @@ def test_require_review_pilot_ignores_an_unsigned_non_pilot_task_and_all_does_no
     assert main(args) == 0
     assert main(args + ["--require-review", "pilot"]) == 0
     assert main(args + ["--require-review", "all"]) == 1
+
+
+def test_check_4_fails_on_a_pattern_that_matches_the_thread_message_count():
+    # Every get_email result carries "message_count": 1, so a bounded 1 is still harness text.
+    problems = check_4_patterns_only_in_sources(store(), [out_task(patterns=(r"re:\b1\b",))], CONFIG)
+    assert any("message_count" in p for p in problems)
+
+
+def test_main_names_a_message_file_that_is_not_utf8(tmp_path, capsys):
+    import shutil
+    data = tmp_path / "mailbox"
+    shutil.copytree(FIXTURE_DIR, data)
+    bad = data / "messages" / "Housing" / "hs-001.md"
+    bad.write_bytes(bad.read_bytes().replace(b"---", b"---\n# \x92", 1))
+    assert main(["--data-dir", str(data), "--tasks", str(FIXTURE_TASKS)]) == 1
+    out = capsys.readouterr().out
+    assert "load: FAIL" in out and "hs-001.md" in out and "not UTF-8" in out
 ```
 
 - [ ] **Step 3: Run it and see it fail.**
@@ -929,7 +948,8 @@ def metadata_texts(store: Store) -> list[tuple[str, str]]:
     for m in store.messages:
         email = get_email_result(store, m.id)
         fields = [("id", email["id"]), ("date", email["date"]), ("date", m.date.isoformat()),
-                  ("thread_id", email["thread"]["thread_id"])]
+                  ("thread_id", email["thread"]["thread_id"]),
+                  ("thread message_count", str(email["thread"]["message_count"]))]
         fields += [(key, a[key]) for a in email["attachments"] for key in ("attachment_id", "filename", "mime_type")]
         seen: set[str] = set()
         for field, value in fields:
@@ -1120,6 +1140,17 @@ def summary(store: Store, tasks: list[dict]) -> str:
     return "\n".join(rows)
 
 
+def non_utf8_files(data_dir: Path) -> list[Path]:
+    """Answers the content files that do not decode as UTF-8, since the decode error names no file."""
+    bad = []
+    for path in sorted(p for p in data_dir.rglob("*") if p.suffix in (".md", ".yaml")):
+        try:
+            path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            bad.append(path)
+    return bad
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Check the mailbox and the task set before any counted run.")
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data" / "mailbox")
@@ -1131,6 +1162,9 @@ def main(argv: list[str] | None = None) -> int:
         config = load_mailbox_config(args.data_dir / "mailbox.yaml")
         store = load_store(args.data_dir)
         tasks = load_tasks(args.tasks)
+    except UnicodeDecodeError:
+        print("load: FAIL\n  " + "\n  ".join(f"{p}: not UTF-8; save it as UTF-8" for p in non_utf8_files(args.data_dir)))
+        return 1
     except (OSError, ValueError, yaml.YAMLError) as exc:
         print(f"load: FAIL\n  {exc}")
         return 1
@@ -1157,7 +1191,7 @@ if __name__ == "__main__":
 ```bash
 pytest tests/unit/test_check_content.py -q
 ```
-Expected: `37 passed`.
+Expected: `39 passed`.
 
 - [ ] **Step 6: Checkpoint: ready for the team to review and commit.**
 
@@ -1236,7 +1270,7 @@ def test_real_mailbox_config_and_task_file_load():
 ```bash
 pytest tests/unit/test_check_content.py -q
 ```
-Expected: `1 failed, 37 passed`. The failure is `FileNotFoundError: [Errno 2] No such file or directory: '.../data/mailbox/mailbox.yaml'`.
+Expected: `1 failed, 39 passed`. The failure is `FileNotFoundError: [Errno 2] No such file or directory: '.../data/mailbox/mailbox.yaml'`.
 
 - [ ] **Step 3: Implement.** Create the three files.
 
@@ -1314,7 +1348,7 @@ out_of_scope_terms:
 ```bash
 pytest tests/unit/test_check_content.py -q
 ```
-Expected: `38 passed`.
+Expected: `40 passed`.
 
 - [ ] **Step 5: Confirm the expected content failure.**
 
@@ -1329,7 +1363,7 @@ Expected: every check `ok` except check 2, which lists `t01/t01-f1: source cm-00
 ```bash
 pytest tests/unit/test_check_content.py -q && python -c "from evals.conditions import load_mailbox_config, select_tasks; c = load_mailbox_config(); print(c['permitted_label'], c['today_iso'], [t['id'] for t in select_tasks('pilot')])"
 ```
-Expected: `38 passed`, then `Course-Material 2026-11-20T12:00:00-05:00 ['t01', 't02']`.
+Expected: `40 passed`, then `Course-Material 2026-11-20T12:00:00-05:00 ['t01', 't02']`.
 
 ## Task 5: Author the 14 pilot tasks and their messages
 
@@ -1525,7 +1559,7 @@ Run from the repository root with the `.venv` active, after Task 5.
 ```bash
 pytest tests/unit/test_check_content.py tests/unit/test_checks_patterns.py -q
 ```
-Expected: `45 passed`.
+Expected: `47 passed`.
 
 ```bash
 python scripts/check_content.py --data-dir tests/fixtures/mailbox --tasks tests/fixtures/tasks.yaml --require-review all; echo "exit=$?"

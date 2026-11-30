@@ -30,7 +30,7 @@
 | 1 | [Mailbox server](phase_1_mailbox_server.md) | A | 0 | `pytest tests/unit/test_mailbox_server.py -q` gives 39 passed | Built |
 | 2a | [Proxy skeleton](phase_2a_proxy_skeleton.md) | A | 1 | `./mvnw -B test` runs 17 tests; `connectivity_check.py --proxy http://localhost:8081/mcp` prints seven `PASS` lines | Built; image built |
 | 2b | [Model hosts](phase_2b_model_hosts.md) | B | 0 | `pytest tests/unit/test_modelfile.py tests/unit/test_check_hosts.py -q` gives 6 passed; `python scripts/check_hosts.py` exits 0 | Built |
-| 3 | [Content tooling](phase_3_content_tooling.md) | C | 1 | `pytest tests/unit/test_check_content.py tests/unit/test_checks_patterns.py -q` gives 45 passed; `check_content.py` exits 0 | Written; code run |
+| 3 | [Content tooling](phase_3_content_tooling.md) | C | 1 | `pytest tests/unit/test_check_content.py tests/unit/test_checks_patterns.py -q` gives 47 passed; `check_content.py` exits 0 | Tooling built (Tasks 1–4); pilot content (Task 5) not written |
 | 4 | [Proxy pass-through](phase_4_proxy_passthrough.md) | A | 2a | `scripts/proxy_contract.sh passthrough` gives 12 passed; `./mvnw -B test` runs 45 tests | Built |
 | 5 | [Proxy enforcing](phase_5_proxy_enforcing.md) | A | 4 | `proxy_contract.sh passthrough` (12 passed), then `proxy_contract.sh enforcing` (17 passed), then `./mvnw -q test` (58 tests) | Built |
 | 6a | [Model layer](phase_6a_llm_layer.md) | B | 0, 2b | Three test files give 19 passed | Built |
