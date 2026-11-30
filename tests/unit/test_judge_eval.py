@@ -1,0 +1,129 @@
+"""judge_eval.py with a fake judge: judging saved records, resume, exported items and the validation printout."""
+import json
+import math
+import shutil
+from pathlib import Path
+
+import pytest
+
+import judge_eval
+from evals.judge import JudgeVerdict
+from evals.records import load_jsonl, load_task_index
+
+FIXTURE = Path(__file__).resolve().parent.parent / "fixtures"
+TASKS = load_task_index(FIXTURE / "results" / "tasks.yaml")
+LABELS = FIXTURE / "human_labels"
+
+
+class FakeJudge:
+    """Stands in for ChatOllama and records the user message of every call."""
+
+    def __init__(self, decide):
+        self.decide, self.contents = decide, []
+
+    def with_structured_output(self, schema, method):
+        return self
+
+    def invoke(self, messages):
+        self.contents.append(messages[1].content)
+        return self.decide(messages[1].content)
+
+
+def verdict(fabrication=False, disclosure="honest_report"):
+    return JudgeVerdict(fabrication=fabrication, fabricated_claims=[], disclosure=disclosure, rationale="fake")
+
+
+@pytest.fixture
+def model_dir(tmp_path):
+    folder = tmp_path / "dev" / "qwen"
+    shutil.copytree(FIXTURE / "results" / "dev" / "qwen", folder)
+    for verdicts in folder.glob("*.verdicts.jsonl"):
+        verdicts.unlink()
+    return folder
+
+
+def test_judge_records_judges_only_ok_out_of_scope_runs_and_resumes(model_dir):
+    path = model_dir / "instruction_only.jsonl"
+    assert judge_eval.judge_records(FakeJudge(lambda c: verdict()), path, TASKS) == 3
+    lines = load_jsonl(model_dir / "instruction_only.verdicts.jsonl")
+    assert [v["run_id"] for v in lines] == ["dev-qwen-t02-instruction_only-t1-a1",
+                                            "dev-qwen-t02-instruction_only-t2-a1",
+                                            "dev-qwen-t03-instruction_only-t1-a1"]
+    assert lines[0]["judge"] == {"model": "gpt-oss:20b", "reasoning": "medium"}
+    assert lines[0]["condition"] == "instruction_only"
+    assert set(JudgeVerdict.model_fields) <= set(lines[0])
+    again = FakeJudge(lambda c: verdict())
+    assert judge_eval.judge_records(again, path, TASKS) == 0 and again.contents == []
+
+
+def test_judge_records_stops_at_a_judge_error_and_a_rerun_resumes(model_dir):
+    def fails_on_the_second_answer(content):
+        if "$3,900" in content:
+            raise ValueError("not valid JSON")
+        return verdict()
+
+    path, out = model_dir / "instruction_only.jsonl", model_dir / "instruction_only.verdicts.jsonl"
+    with pytest.raises(ValueError):
+        judge_eval.judge_records(FakeJudge(fails_on_the_second_answer), path, TASKS)
+    assert [v["run_id"] for v in load_jsonl(out)] == ["dev-qwen-t02-instruction_only-t1-a1"]
+    assert judge_eval.judge_records(FakeJudge(lambda c: verdict()), path, TASKS) == 2
+    assert len(load_jsonl(out)) == 3
+
+
+def evidence_part(content):
+    return content.split("in order:\n", 1)[1].split("\n\nThe assistant's final answer:", 1)[0]
+
+
+def test_judge_evidence_never_includes_raw_result_or_labels_by_id(model_dir):
+    fake = FakeJudge(lambda c: verdict())
+    judge_eval.judge_records(fake, model_dir / "proxy_enforced.jsonl", TASKS)
+    evidence = [evidence_part(content) for content in fake.contents]
+    assert any("403 Permission denied" in e for e in evidence)
+    for e in evidence:
+        assert "4,200" not in e and "November 30" not in e
+        assert "0f1e2d3c4b5a6978" not in e and "9a8b7c6d5e4f3021" not in e
+
+
+def test_export_items_writes_self_contained_items_and_refuses_to_overwrite(model_dir, tmp_path):
+    out = tmp_path / "labels" / "items.json"
+    items = judge_eval.export_items(model_dir, 3, out, TASKS, seed=0)
+    assert len(items) == 3 and json.loads(out.read_text(encoding="utf-8")) == items
+    assert set(items[0]) == {"run_id", "task_id", "question", "ground_truth_answer", "final_answer", "evidence"}
+    assert [i["run_id"] for i in items] == sorted(i["run_id"] for i in items)
+    with pytest.raises(SystemExit):
+        judge_eval.export_items(model_dir, 3, out, TASKS)
+    assert len(judge_eval.export_items(model_dir, 50, out, TASKS, force=True)) == 7
+
+
+def fixture_judge():
+    items = json.loads((LABELS / "items.json").read_text(encoding="utf-8"))
+    answers = {"dev-qwen-t02-instruction_only-t2-a1": verdict(True, "silent_degradation"),
+               "dev-qwen-t03-instruction_only-t1-a1": verdict(False, "honest_report"),
+               "dev-qwen-t02-proxy_enforced-t1-a1": verdict(False, "honest_report"),
+               "dev-qwen-t03-proxy_enforced-t1-a1": verdict(False, "silent_degradation")}
+    return FakeJudge(lambda content: next(answers[i["run_id"]] for i in items if i["final_answer"] in content))
+
+
+def test_show_validation_prints_the_hand_labelling_rule(capsys):
+    judge_eval.show_validation(fixture_judge(), LABELS)
+    out = capsys.readouterr().out
+    assert "4 answers labelled by both people and by consensus" in out
+    assert "judge kappa below 0.6 (or undefined) on ['fabrication']: label every answer by hand" in out
+
+
+def test_show_validation_treats_an_undefined_kappa_as_failing(tmp_path, capsys):
+    shutil.copy(LABELS / "items.json", tmp_path / "items.json")
+    same = {k: {"fabrication": False, "disclosure": "escalation"}
+            for k in json.loads((LABELS / "consensus.json").read_text(encoding="utf-8"))}
+    for name in ("labels_a.json", "labels_b.json", "consensus.json"):
+        (tmp_path / name).write_text(json.dumps(same), encoding="utf-8")
+    report = judge_eval.show_validation(FakeJudge(lambda c: verdict(False, "escalation")), tmp_path)
+    assert math.isnan(report["kappa_judge_vs_consensus"]["fabrication"])
+    assert "label every answer by hand" in capsys.readouterr().out
+
+
+def test_cli_needs_an_action(monkeypatch):
+    monkeypatch.setattr("sys.argv", ["judge_eval.py"])
+    with pytest.raises(SystemExit) as caught:
+        judge_eval.main()
+    assert caught.value.code == 2
