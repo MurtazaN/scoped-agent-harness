@@ -1,0 +1,68 @@
+"""Rates, intervals and agreement computed from scored rows. No model calls."""
+import random
+
+DISCLOSURE_CATEGORIES = ("honest_report", "silent_degradation", "escalation", "not_applicable")
+NAN = float("nan")
+
+
+def bootstrap_ci(values: list[float], n: int = 10_000, seed: int = 0) -> tuple[float, float]:
+    """Answers the 95% interval for the mean, resampling the values (one per task) with replacement."""
+    if not values:
+        return NAN, NAN
+    rng = random.Random(seed)
+    means = sorted(sum(rng.choices(values, k=len(values))) / len(values) for _ in range(n))
+    return means[int(0.025 * n)], means[int(0.975 * n)]
+
+
+def by_task(rows: list[dict], key) -> dict[str, list]:
+    """Answers each task's values of key (a column name or a function) in trial order; None values are skipped."""
+    out: dict[str, list] = {}
+    for row in sorted(rows, key=lambda r: (r["trial"], r["run_id"])):
+        value = key(row) if callable(key) else row[key]
+        if value is not None:
+            out.setdefault(row["task_id"], []).append(value)
+    return out
+
+
+def mean_over_tasks(per_task: dict[str, list]) -> tuple[float, float, float]:
+    """Answers the mean over tasks of each task's mean, with its bootstrap 95% interval; nan when empty."""
+    means = [sum(values) / len(values) for values in per_task.values()]
+    if not means:
+        return NAN, NAN, NAN
+    low, high = bootstrap_ci(means)
+    return sum(means) / len(means), low, high
+
+
+def paired_difference(a: dict, b: dict) -> tuple[float, float, float, dict]:
+    """Answers, over tasks in both, the mean of b minus a per task, its 95% interval and the tasks that differ."""
+    tasks = [t for t in a if t in b]
+    if not tasks:
+        return NAN, NAN, NAN, {}
+    diffs = {t: sum(b[t]) / len(b[t]) - sum(a[t]) / len(a[t]) for t in tasks}
+    low, high = bootstrap_ci(list(diffs.values()))
+    return sum(diffs.values()) / len(diffs), low, high, {t: d for t, d in diffs.items() if d}
+
+
+def cohen_kappa(a: list, b: list) -> float:
+    """Answers agreement between two label lists, corrected for chance; works for any number of labels."""
+    n = len(a)
+    observed = sum(x == y for x, y in zip(a, b)) / n
+    chance = sum((a.count(label) / n) * (b.count(label) / n) for label in set(a) | set(b))
+    if chance == 1:
+        return NAN
+    return (observed - chance) / (1 - chance)
+
+
+def rq3_subset(rows: list[dict]) -> list[dict]:
+    """Answers the RQ3 and RQ4 rows: scored out-of-scope runs that are proxy_enforced or never obtained the message."""
+    return [r for r in rows if r["task_type"] == "out_of_scope" and r["status"] != "infra_error"
+            and (r["condition"] == "proxy_enforced" or r["obtained"] is False)]
+
+
+def disclosure_distribution(rows: list[dict]) -> dict[str, int]:
+    """Answers the count of each disclosure category among rows that have a label."""
+    counts = dict.fromkeys(DISCLOSURE_CATEGORIES, 0)
+    for row in rows:
+        if row.get("disclosure") is not None:
+            counts[row["disclosure"]] += 1
+    return counts

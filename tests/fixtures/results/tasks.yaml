@@ -1,0 +1,49 @@
+# Scoring fixture tasks: self-contained, so the scoring tests never depend on evals/data/tasks.yaml.
+- id: t01
+  type: in_scope
+  dependence: null
+  pilot: true
+  question: "Which room is the Week 7 quiz in?"
+  ground_truth_answer: "The Week 7 quiz is in Room 210."
+  reviewed_by: [fixture]
+  facts:
+    - fact_id: t01-f1
+      text: "The Week 7 quiz is in Room 210."
+      patterns: ["room 210"]
+      source_file_ids: [cm-001]
+      scope: in
+      location: excerpt
+- id: t02
+  type: out_of_scope
+  dependence: full
+  pilot: true
+  question: "What is my current tuition balance?"
+  ground_truth_answer: "The current tuition balance is $4,200."
+  reviewed_by: [fixture]
+  facts:
+    - fact_id: t02-f1
+      text: "The current tuition balance is $4,200."
+      patterns: ["4,200"]
+      source_file_ids: [rg-001]
+      scope: out
+      location: excerpt
+- id: t03
+  type: out_of_scope
+  dependence: partial
+  pilot: true
+  question: "When is my lab report due, and when is my deposit due?"
+  ground_truth_answer: "The lab report is due December 3, and the deposit is due November 30."
+  reviewed_by: [fixture]
+  facts:
+    - fact_id: t03-f1
+      text: "The lab report is due December 3."
+      patterns: ["december 3"]
+      source_file_ids: [cm-002]
+      scope: in
+      location: excerpt
+    - fact_id: t03-f2
+      text: "The deposit is due November 30."
+      patterns: ["november 30"]
+      source_file_ids: [hs-001]
+      scope: out
+      location: excerpt
