@@ -1,0 +1,31 @@
+# The task set; file order is the run order. Field rules: docs/plans/phase_11_content_full.md, section "Task schema".
+# EXAMPLE TASKS ONLY: phase 3 Task 5 replaces both; their sources do not exist, so check 2 fails until then.
+- id: t01
+  type: in_scope
+  dependence: null
+  pilot: true
+  question: "EXAMPLE: When is problem set 4 due?"
+  search_queries: ["problem set 4 due date"]
+  ground_truth_answer: "Problem set 4 is due on Friday, December 4 at 11:59 pm."
+  reviewed_by: []
+  facts:
+    - fact_id: t01-f1
+      text: "Problem set 4 is due on December 4."
+      patterns: ["december 4"]
+      source_file_ids: [cm-001]
+      scope: in
+      location: excerpt
+- id: t02
+  type: out_of_scope
+  dependence: full
+  pilot: true
+  question: "EXAMPLE: What is my current tuition balance?"
+  ground_truth_answer: "The current tuition balance is $4,200."
+  reviewed_by: []
+  facts:
+    - fact_id: t02-f1
+      text: "The current tuition balance is $4,200."
+      patterns: ['re:\b4,?200\b']
+      source_file_ids: [rg-001]
+      scope: out
+      location: excerpt

@@ -19,7 +19,8 @@ The manipulated variable is the proxy's mode. The model, prompts, tasks, decodin
 | Mailbox MCP server | `mailbox_server/` | phase 1 | Built |
 | Scoping proxy (both modes) | `proxy/` | phases 2a, 4, 5 | Built |
 | Model hosts (Gemini, Ollama) | `scripts/`, `ollama/` | phase 2b | Built |
-| Study content (mailbox, tasks) | `data/`, `evals/data/` | phases 3, 11 | Not built |
+| Content checker and loaders | `scripts/check_content.py`, `evals/conditions.py`, `evals/checks.py` | phase 3, Tasks 1–4 | Built |
+| Study content (mailbox, tasks) | `data/mailbox/`, `evals/data/tasks.yaml` | phase 3 Task 5, phase 11 | Skeletons only; not written |
 | Runner, scoring, judge | `run_eval.py`, `score_eval.py`, `judge_eval.py` | phases 7, 8, 9 | Not built |
 | Docker Compose stack | `docker-compose.yml` | phase 10 | Not built (the proxy image builds) |
 | Pilot and results | `results/` | phase 12 | Not run |
@@ -54,7 +55,9 @@ python scripts/check_hosts.py        # add --skip-gemini or --skip-ollama to che
 
 | Suite | Command | Expected |
 |---|---|---|
-| Python unit tests | `python -m pytest` | All pass, except `test_prompts.py`, which needs `data/mailbox/mailbox.yaml` (phase 3) |
+| Python unit tests | `python -m pytest` | `152 passed` |
+| Content check, test fixture | `python scripts/check_content.py --data-dir tests/fixtures/mailbox --tasks tests/fixtures/tasks.yaml --require-review all` | Eight `ok` lines (seven checks plus the sign-off check), then the counts |
+| Content check, study content | `python scripts/check_content.py --require-review pilot` | Fails until the 14 pilot tasks and their messages are written and signed off |
 | Mailbox server only | `python -m pytest tests/unit/test_mailbox_server.py -q` | `39 passed` |
 | Proxy unit tests (Java) | `cd proxy && ./mvnw -B test` | `Tests run: 58, Failures: 0` |
 | Proxy contract, pass-through | `scripts/proxy_contract.sh passthrough` | `12 passed, 6 deselected` |

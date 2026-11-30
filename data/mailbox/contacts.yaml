@@ -1,0 +1,4 @@
+# Contacts returned by search_contacts. Only Course-Material correspondents (check 6).
+# One entry per person, for example:
+# - {name: "Ada Rao", email: "a.rao@northeastern.example"}
+[]
