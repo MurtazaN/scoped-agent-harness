@@ -27,7 +27,7 @@
 | Phase | Plan | Stream | Depends on | Verification (full text and expected output in each plan) | Status |
 |---|---|---|---|---|---|
 | 0 | [Skeleton](phase_0_skeleton.md) | A | none | `pip install -r requirements.txt` in a fresh venv, then `pip check`, prints the three pinned versions | Built |
-| 1 | [Mailbox server](phase_1_mailbox_server.md) | A | 0 | `pytest tests/unit/test_mailbox_server.py -q` gives 39 passed | Written; code run |
+| 1 | [Mailbox server](phase_1_mailbox_server.md) | A | 0 | `pytest tests/unit/test_mailbox_server.py -q` gives 39 passed | Built |
 | 2a | [Proxy skeleton](phase_2a_proxy_skeleton.md) | A | 1 | `./mvnw -B test` runs 17 tests; `connectivity_check.py --proxy http://localhost:8081/mcp` prints seven `PASS` lines | Built; image built |
 | 2b | [Model hosts](phase_2b_model_hosts.md) | B | 0 | `pytest tests/unit/test_modelfile.py tests/unit/test_check_hosts.py -q` gives 6 passed; `python scripts/check_hosts.py` exits 0 | Built |
 | 3 | [Content tooling](phase_3_content_tooling.md) | C | 1 | `pytest tests/unit/test_check_content.py tests/unit/test_checks_patterns.py -q` gives 45 passed; `check_content.py` exits 0 | Written; code run |

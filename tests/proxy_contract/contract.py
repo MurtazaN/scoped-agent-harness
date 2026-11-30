@@ -6,7 +6,7 @@ from urllib.parse import urljoin
 
 import yaml
 
-from fixture_mailbox.store import message_id
+from mailbox_server.store import message_id
 
 PROXY_URL = os.environ.get("PROXY_URL", "http://localhost:8081/mcp")
 PROXY_LOG_DIR = Path(os.environ.get("PROXY_LOG_DIR", "logs/proxy"))

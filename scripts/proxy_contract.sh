@@ -57,9 +57,8 @@ done
 
 (cd proxy && ./mvnw -q -B -DskipTests package)
 
-# The file-backed fixture server lives with the proxy tests, apart from the real mailbox server.
-PYTHONPATH=tests/proxy_contract MAILBOX_PORT="$MAILBOX_PORT" MAILBOX_DATA_DIR="$FIXTURE_DIR" \
-  "$PYTHON" -m fixture_mailbox > "$WORK_DIR/mailbox.out" 2>&1 &
+MAILBOX_PORT="$MAILBOX_PORT" MAILBOX_DATA_DIR="$FIXTURE_DIR" \
+  "$PYTHON" -m mailbox_server > "$WORK_DIR/mailbox.out" 2>&1 &
 MAILBOX_PID=$!
 wait_for "http://localhost:$MAILBOX_PORT/healthz" "$MAILBOX_PID" "$WORK_DIR/mailbox.out" "Uvicorn running on"
 

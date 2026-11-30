@@ -157,7 +157,7 @@ Expected failure: `process <pid> exited before http://localhost:8181/harness/inf
 
 ```bash
 W="$(mktemp -d)"
-PYTHONPATH=tests/proxy_contract MAILBOX_PORT=8100 MAILBOX_DATA_DIR=tests/fixtures/mailbox .venv/bin/python -m fixture_mailbox > "$W/m.out" 2>&1 & MAILBOX_PID=$!
+MAILBOX_PORT=8100 MAILBOX_DATA_DIR=tests/fixtures/mailbox .venv/bin/python -m mailbox_server > "$W/m.out" 2>&1 & MAILBOX_PID=$!
 until curl -s -o /dev/null http://localhost:8100/healthz; do sleep 1; done
 SERVER_PORT=8181 MODE=passthrough MAILBOX_URL=http://localhost:8100 LOG_DIR="$W/proxy" PROXY_VERSION=0.1.0+wrongmode \
   java -jar proxy/target/scoped-proxy.jar > "$W/p.out" 2>&1 & PROXY_PID=$!

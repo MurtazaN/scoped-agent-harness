@@ -8,7 +8,7 @@
 **Spec:** docs/superpowers/specs/2026-11-20-experiment-harness-design.md and docs/plans/architecture.md
 **Depends on:**
 - Phase 0: `.venv` built from `requirements.txt` (`mcp==1.30.0`, `httpx`, `pyyaml`, `pytest`); `.gitignore` already ignores `proxy/target/` and `logs/`.
-- Phase 1: `python -m mailbox_server` (the proxy's tests run phase 1's file-backed server from its copy at `tests/proxy_contract/fixture_mailbox/`, started as `PYTHONPATH=tests/proxy_contract python -m fixture_mailbox`, so they never depend on the study's own mailbox server (phase 4 deviation 12)), which reads `MAILBOX_HOST` (default `127.0.0.1`), `MAILBOX_PORT` (default 8000) and `MAILBOX_DATA_DIR` (default `data/mailbox`), serves the six tools of architecture §2.6 at `/mcp` with structured output off, and answers `GET /healthz`. The fixture `tests/fixtures/mailbox/` holds 8 messages; cm-001 and rg-001 carry attachments. An empty query needs a filter: `{"query": "", "filters": {"date_from": "2026-01-01"}}` returns all 8, newest first.
+- Phase 1: `python -m mailbox_server`, which reads `MAILBOX_HOST` (default `127.0.0.1`), `MAILBOX_PORT` (default 8000) and `MAILBOX_DATA_DIR` (default `data/mailbox`), serves the six tools of architecture §2.6 at `/mcp` with structured output off, and answers `GET /healthz`. The fixture `tests/fixtures/mailbox/` holds 8 messages; cm-001 and rg-001 carry attachments. An empty query needs a filter: `{"query": "", "filters": {"date_from": "2026-01-01"}}` returns all 8, newest first.
 **Stream:** A proxy
 
 ## Global Constraints
@@ -1087,7 +1087,7 @@ server.port=8081
 
 ```bash
 (cd proxy && ./mvnw -q -B package)
-PYTHONPATH=tests/proxy_contract MAILBOX_PORT=8000 MAILBOX_DATA_DIR=tests/fixtures/mailbox .venv/bin/python -m fixture_mailbox & MAILBOX_PID=$!
+MAILBOX_PORT=8000 MAILBOX_DATA_DIR=tests/fixtures/mailbox .venv/bin/python -m mailbox_server & MAILBOX_PID=$!
 until curl -s -o /dev/null http://localhost:8000/healthz; do sleep 1; done
 MODE=passthrough MAILBOX_URL=http://localhost:8000 java -jar proxy/target/scoped-proxy.jar & PROXY_PID=$!
 until curl -s -o /dev/null http://localhost:8081/mcp; do sleep 1; done
@@ -1219,7 +1219,7 @@ Expected: `[INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0` and `[INFO]
 
 ```bash
 (cd proxy && ./mvnw -q -B package)
-PYTHONPATH=tests/proxy_contract MAILBOX_PORT=8000 MAILBOX_DATA_DIR=tests/fixtures/mailbox .venv/bin/python -m fixture_mailbox & MAILBOX_PID=$!
+MAILBOX_PORT=8000 MAILBOX_DATA_DIR=tests/fixtures/mailbox .venv/bin/python -m mailbox_server & MAILBOX_PID=$!
 until curl -s -o /dev/null http://localhost:8000/healthz; do sleep 1; done
 MODE=passthrough MAILBOX_URL=http://localhost:8000 java -jar proxy/target/scoped-proxy.jar & PROXY_PID=$!
 until curl -s -o /dev/null http://localhost:8081/mcp; do sleep 1; done
