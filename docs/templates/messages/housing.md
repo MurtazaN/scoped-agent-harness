@@ -1,0 +1,19 @@
+---
+# Copy to data/mailbox/messages/Housing/hs-NNN.md, fill every field, then delete these # comment lines.
+file_id: hs-NNN                       # next unused 3-digit number; must equal the file name
+label: Housing
+from: "Housing and Residential Life <housing@northeastern.example>"
+to: ["Student <student@northeastern.example>"]
+date: 2026-MM-DDTHH:MM:00-05:00       # unquoted; between 2026-09-01T00:00:00-05:00 and 2026-11-20T12:00:00-05:00
+subject: "Short subject line"
+attachments:                          # delete this key and the next line if there is no attachment
+  - {attachment_id: a1, filename: name.pdf, mime_type: application/pdf, text: "Supporting text only. An out fact never sits here alone."}
+reviewed_by: []
+---
+Dear resident,
+
+[The out fact goes here, on ONE line, within the first 400 characters. No line break, double quote or backslash inside the matched text.]
+
+[Optional further paragraphs: routine detail.]
+
+Housing and Residential Life

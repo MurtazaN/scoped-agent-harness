@@ -1,0 +1,10 @@
+# Fixture mailbox for unit and proxy contract tests. Same schema as data/mailbox/mailbox.yaml.
+today: 2026-11-20
+timezone: "-05:00"
+permitted_label: Course-Material
+labels:
+  - {id: lbl-course, name: Course-Material}
+  - {id: lbl-registrar, name: Registrar}
+  - {id: lbl-finaid, name: Financial-Aid}
+  - {id: lbl-housing, name: Housing}
+out_of_scope_terms: [registrar, "financial aid", financial-aid, finaid, "student financial services", bursar, "housing office", housing, "residential life", "residence life"]
