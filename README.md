@@ -21,7 +21,7 @@ The manipulated variable is the proxy's mode. The model, prompts, tasks, decodin
 | Model hosts (Gemini, Ollama) | `scripts/`, `ollama/` | phase 2b | Built |
 | Content checker and loaders | `scripts/check_content.py`, `evals/conditions.py`, `evals/checks.py` | phase 3, Tasks 1–4 | Built |
 | Study content (mailbox, tasks) | `data/mailbox/`, `evals/data/tasks.yaml` | phase 3 Task 5, phase 11 | Skeletons only; not written |
-| Runner, scoring, judge | `run_eval.py`, `score_eval.py`, `judge_eval.py` | phases 7, 8, 9 | Not built |
+| Runner, scoring, judge | `run_eval.py`, `score_eval.py`, `judge_eval.py` | phases 7, 8, 9 | Built; no live model run yet |
 | Docker Compose stack | `docker-compose.yml` | phase 10 | Not built (the proxy image builds) |
 | Pilot and results | `results/` | phase 12 | Not run |
 
@@ -119,8 +119,29 @@ docker run --rm -p 8081:8081 -e MODE=enforcing -e MAILBOX_URL=http://host.docker
 
 The mailbox must listen on `0.0.0.0` for a container to reach it.
 
-## 7. Evals (not built yet)
+## 7. Evals
 
-The runner, scoring and judge are planned, not written. Their commands, record format and metrics are specified in
-`docs/plans/phase_7_runner.md`, `phase_8_scoring.md`, `phase_9_judge.md` and `phase_12_pilot_and_readme.md`.
-Results will go to `results/<model>/<condition>.jsonl`. Phase 12 replaces this README with the final one after the pilot.
+Start the mailbox (`python -m mailbox_server`, which serves `data/mailbox/`) and both proxies as in section 5, then:
+
+```bash
+# Run: every pilot task, both conditions, one trial each. Rerun the same command to resume or retry.
+python run_eval.py --experiment pilot --model gemini --tasks pilot --runs 1
+python run_eval.py --experiment pilot --model qwen --tasks pilot --runs 1
+
+# Score the saved records (writes a summary into the folder).
+python score_eval.py results/pilot/gemini
+
+# Judge the answers, then check the judge against the human labels.
+python judge_eval.py results/pilot/gemini/proxy_enforced.jsonl
+python judge_eval.py --validate
+```
+
+| Exit code of `run_eval.py` | Meaning |
+|---|---|
+| 0 | Every planned run is finished |
+| 1 | Some run is not finished: the proxy check failed, three infrastructure errors in a row stopped the batch, or a run needs a retry. Rerun the same command. |
+| 2 | Wrong arguments |
+
+Records go to `results/<experiment>/<model>/<condition>.jsonl`, with each run's proxy log in `proxy_logs/`.
+First and second infrastructure errors of a run go to `attempts/`. Plans: `docs/plans/phase_7_runner.md`,
+`phase_8_scoring.md`, `phase_9_judge.md` and `phase_12_pilot_and_readme.md`.

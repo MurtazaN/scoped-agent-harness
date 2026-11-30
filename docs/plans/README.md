@@ -35,7 +35,7 @@
 | 5 | [Proxy enforcing](phase_5_proxy_enforcing.md) | A | 4 | `proxy_contract.sh passthrough` (12 passed), then `proxy_contract.sh enforcing` (17 passed), then `./mvnw -q test` (58 tests) | Built |
 | 6a | [Model layer](phase_6a_llm_layer.md) | B | 0, 2b | Three test files give 19 passed | Built |
 | 6b | [Agent graph](phase_6b_agent_graph.md) | B | 6a, 1 | Four test files give 43 passed; the whole unit suite gives 68 passed | Built |
-| 7 | [Runner](phase_7_runner.md) | B | 6b, 4, 3 | `pytest tests/unit/test_records.py tests/unit/test_runner.py -q` gives 36 passed; one dev run; an unreachable proxy exits 1 | Written; code run |
+| 7 | [Runner](phase_7_runner.md) | B | 6b, 4, 3 | `pytest tests/unit/test_records.py tests/unit/test_runner.py -q` gives 38 passed; one dev run; an unreachable proxy exits 1 | Built |
 | 8 | [Scoring](phase_8_scoring.md) | B | 3, the record schema | Three test files give 23 passed; `score_eval.py` on the fixture | Written; code run |
 | 9 | [Judge](phase_9_judge.md) | B | 8, Ollama with `gpt-oss:20b` | Two test files give 14 passed; `judge_eval.py --validate --labels-dir tests/fixtures/human_labels` | Written; code run, apart from the live judge |
 | 10 | [Docker](phase_10_docker.md) | A | 5, 7 | `docker compose config`, then compose up and one dev run with exit 0 | Written; images not built |
