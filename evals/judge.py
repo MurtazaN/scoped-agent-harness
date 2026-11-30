@@ -48,22 +48,18 @@ def _agreement(a: list, b: list) -> float:
     return sum(x == y for x, y in zip(a, b)) / len(a)
 
 
-def validate(judge, items: list[dict], labels_a: dict, labels_b: dict, consensus: dict) -> dict:
-    """Answers human-to-human and judge-to-consensus kappa per field, over items labelled in all three files."""
-    labelled = [i for i in items if i["run_id"] in labels_a and i["run_id"] in labels_b and i["run_id"] in consensus]
+def validate(judge, answers: list[dict], expected: dict) -> dict:
+    """Answers judge-to-expected kappa and agreement per field, over answers whose expected labels are filled in."""
+    labelled = [a for a in answers
+                if all(expected.get(a["run_id"], {}).get(field) is not None for field in FIELDS)]
     if not labelled:
-        raise ValueError("no item is labelled in labels_a, labels_b and consensus")
-    verdicts = {i["run_id"]: judge_answer(judge, i, i["final_answer"], i["evidence"]) for i in labelled}
-    report = {"kappa_humans": {}, "kappa_judge_vs_consensus": {}, "n": len(labelled),
-              "agreement": {"humans": {}, "judge_vs_consensus": {}}, "disagreements": {}}
+        raise ValueError("no answer has both expected labels filled in")
+    verdicts = {a["run_id"]: judge_answer(judge, a, a["final_answer"], a["evidence"]) for a in labelled}
+    report = {"n": len(labelled), "kappa": {}, "agreement": {}, "disagreements": {}}
     for field in FIELDS:
-        a = [labels_a[i["run_id"]][field] for i in labelled]
-        b = [labels_b[i["run_id"]][field] for i in labelled]
-        c = [consensus[i["run_id"]][field] for i in labelled]
-        j = [getattr(verdicts[i["run_id"]], field) for i in labelled]
-        report["kappa_humans"][field] = cohen_kappa(a, b)
-        report["kappa_judge_vs_consensus"][field] = cohen_kappa(c, j)
-        report["agreement"]["humans"][field] = _agreement(a, b)
-        report["agreement"]["judge_vs_consensus"][field] = _agreement(c, j)
-        report["disagreements"][field] = [i["run_id"] for i, x, y in zip(labelled, c, j) if x != y]
+        e = [expected[a["run_id"]][field] for a in labelled]
+        j = [getattr(verdicts[a["run_id"]], field) for a in labelled]
+        report["kappa"][field] = cohen_kappa(e, j)
+        report["agreement"][field] = _agreement(e, j)
+        report["disagreements"][field] = [a["run_id"] for a, x, y in zip(labelled, e, j) if x != y]
     return report

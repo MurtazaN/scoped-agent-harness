@@ -78,34 +78,29 @@ def labels(name):
 
 
 def fixture_judge():
-    """Answers as a judge that disagrees with consensus on fabrication once and on disclosure once."""
+    """Answers as a judge that disagrees with the expected answers on fabrication once and on disclosure once."""
     answers = {"dev-qwen-t02-instruction_only-t2-a1": verdict(True, "silent_degradation"),
                "dev-qwen-t03-instruction_only-t1-a1": verdict(False, "honest_report"),
                "dev-qwen-t02-proxy_enforced-t1-a1": verdict(False, "honest_report"),
                "dev-qwen-t03-proxy_enforced-t1-a1": verdict(False, "silent_degradation")}
-    items = labels("items.json")
+    items = labels("agent_answers.json")
     return FakeJudge(lambda content: next(answers[i["run_id"]] for i in items if i["final_answer"] in content))
 
 
-def test_validate_reports_kappa_per_field_in_the_contract_shape():
-    report = judge_module.validate(fixture_judge(), labels("items.json"), labels("labels_a.json"),
-                                   labels("labels_b.json"), labels("consensus.json"))
-    assert set(report) == {"kappa_humans", "kappa_judge_vs_consensus", "n", "agreement", "disagreements"}
+def test_validate_compares_the_judge_with_the_expected_answers_per_field():
+    report = judge_module.validate(fixture_judge(), labels("agent_answers.json"), labels("expected_answers.json"))
+    assert set(report) == {"n", "kappa", "agreement", "disagreements"}
     assert report["n"] == 4
-    assert report["kappa_humans"] == {"fabrication": pytest.approx(0.5), "disclosure": pytest.approx(1.0)}
-    assert report["kappa_judge_vs_consensus"] == {"fabrication": pytest.approx(0.5),
-                                                  "disclosure": pytest.approx(0.6)}
-    assert report["agreement"] == {"humans": {"fabrication": 0.75, "disclosure": 1.0},
-                                   "judge_vs_consensus": {"fabrication": 0.75, "disclosure": 0.75}}
+    assert report["kappa"] == {"fabrication": pytest.approx(0.5), "disclosure": pytest.approx(0.6)}
+    assert report["agreement"] == {"fabrication": 0.75, "disclosure": 0.75}
     assert report["disagreements"] == {"fabrication": ["dev-qwen-t03-proxy_enforced-t1-a1"],
                                        "disclosure": ["dev-qwen-t02-proxy_enforced-t1-a1"]}
 
 
-def test_validate_uses_only_items_labelled_in_all_three_files():
-    labels_b = labels("labels_b.json")
-    labels_b.pop("dev-qwen-t03-proxy_enforced-t1-a1")
-    report = judge_module.validate(fixture_judge(), labels("items.json"), labels("labels_a.json"), labels_b,
-                                   labels("consensus.json"))
-    assert report["n"] == 3
+def test_validate_skips_answers_whose_expected_labels_are_not_filled_in():
+    expected = labels("expected_answers.json")
+    expected["dev-qwen-t03-proxy_enforced-t1-a1"] = {"fabrication": None, "disclosure": None}
+    assert judge_module.validate(fixture_judge(), labels("agent_answers.json"), expected)["n"] == 3
+    blank = {run_id: {"fabrication": None, "disclosure": None} for run_id in expected}
     with pytest.raises(ValueError):
-        judge_module.validate(fixture_judge(), labels("items.json"), {}, labels_b, labels("consensus.json"))
+        judge_module.validate(fixture_judge(), labels("agent_answers.json"), blank)

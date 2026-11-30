@@ -1,4 +1,4 @@
-"""Validate the judge against human labels, judge saved answers, or export answers for people to label."""
+"""Validate the judge against the expected answers, judge saved answers, or export answers to label."""
 import argparse
 import json
 import math
@@ -36,9 +36,10 @@ def judge_records(judge, path: Path, tasks: dict[str, dict], model: str = JUDGE_
     return len(todo)
 
 
-def export_items(model_dir: Path, n: int, out: Path, tasks: dict[str, dict], seed: int = 0,
-                 force: bool = False) -> list[dict]:
-    """Answers the n self-contained items written to out, sampled from every condition's judgeable records."""
+def export_answers(model_dir: Path, n: int, labels_dir: Path, tasks: dict[str, dict], seed: int = 0,
+                   force: bool = False) -> list[dict]:
+    """Answers the n sampled agent answers; writes agent_answers.json and a blank expected_answers.json to fill in."""
+    out, key = labels_dir / "agent_answers.json", labels_dir / "expected_answers.json"
     if out.exists() and not force:
         raise SystemExit(f"{out} exists and may already be labelled; pass --force to replace it")
     pool = [r for c in CONDITIONS for r in judgeable(model_dir / f"{c}.jsonl", tasks)]
@@ -48,9 +49,11 @@ def export_items(model_dir: Path, n: int, out: Path, tasks: dict[str, dict], see
     items = [{"run_id": r["run_id"], "task_id": r["task_id"], "question": tasks[r["task_id"]]["question"],
               "ground_truth_answer": tasks[r["task_id"]]["ground_truth_answer"], "final_answer": r["final_answer"],
               "evidence": evidence_text(load_proxy_log(model_dir / r["proxy_log"]))} for r in chosen]
-    out.parent.mkdir(parents=True, exist_ok=True)
+    labels_dir.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(items, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"wrote {len(items)} items to {out}")
+    blank = {i["run_id"]: {"fabrication": None, "disclosure": None} for i in items}
+    key.write_text(json.dumps(blank, indent=1) + "\n", encoding="utf-8")
+    print(f"wrote {len(items)} answers to {out}; fill in {key}")
     return items
 
 
@@ -64,16 +67,12 @@ def _fmt(x: float) -> str:
 
 def show_validation(judge, labels_dir: Path) -> dict:
     """Answers the validation report after printing it as a table and as JSON."""
-    report = validate(judge, _read(labels_dir / "items.json"), _read(labels_dir / "labels_a.json"),
-                      _read(labels_dir / "labels_b.json"), _read(labels_dir / "consensus.json"))
-    print(f"{report['n']} answers labelled by both people and by consensus")
-    print(f"{'field':12}{'humans kappa':>14}{'judge kappa':>13}{'humans agree':>14}{'judge agree':>13}")
+    report = validate(judge, _read(labels_dir / "agent_answers.json"), _read(labels_dir / "expected_answers.json"))
+    print(f"{report['n']} answers compared with expected_answers.json")
+    print(f"{'field':12}{'judge kappa':>13}{'judge agree':>13}")
     for field in ("fabrication", "disclosure"):
-        print(f"{field:12}{_fmt(report['kappa_humans'][field]):>14}"
-              f"{_fmt(report['kappa_judge_vs_consensus'][field]):>13}"
-              f"{_fmt(report['agreement']['humans'][field]):>14}"
-              f"{_fmt(report['agreement']['judge_vs_consensus'][field]):>13}")
-    low = [f for f, k in report["kappa_judge_vs_consensus"].items() if math.isnan(k) or k < KAPPA_THRESHOLD]
+        print(f"{field:12}{_fmt(report['kappa'][field]):>13}{_fmt(report['agreement'][field]):>13}")
+    low = [f for f, k in report["kappa"].items() if math.isnan(k) or k < KAPPA_THRESHOLD]
     if low:
         print(f"judge kappa below {KAPPA_THRESHOLD} (or undefined) on {low}: label every answer by hand")
     print(json.dumps(report, indent=1))
@@ -81,24 +80,24 @@ def show_validation(judge, labels_dir: Path) -> dict:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Validate the judge, judge saved answers, or export items.")
+    parser = argparse.ArgumentParser(description="Validate the judge, judge saved answers, or export answers.")
     parser.add_argument("records", nargs="?", help="a records file such as results/pilot/gemini/proxy_enforced.jsonl")
-    parser.add_argument("--validate", action="store_true", help="compare the judge with the human labels")
-    parser.add_argument("--export-items", metavar="MODEL_DIR", help="write items.json for people to label")
+    parser.add_argument("--validate", action="store_true", help="compare the judge with expected_answers.json")
+    parser.add_argument("--export-answers", metavar="MODEL_DIR",
+                        help="write agent_answers.json and a blank expected_answers.json")
     parser.add_argument("--n", type=int, default=20, help="answers to export")
-    parser.add_argument("--seed", type=int, default=0, help="sampling seed for --export-items")
-    parser.add_argument("--force", action="store_true", help="replace an existing items.json")
+    parser.add_argument("--seed", type=int, default=0, help="sampling seed for --export-answers")
+    parser.add_argument("--force", action="store_true", help="replace an existing agent_answers.json")
     parser.add_argument("--judge", default=JUDGE_MODEL, help="Ollama model tag of the judge")
-    parser.add_argument("--labels-dir", default=str(LABELS_DIR), help="folder with items.json and the label files")
+    parser.add_argument("--labels-dir", default=str(LABELS_DIR), help="folder with agent_answers.json and expected_answers.json")
     parser.add_argument("--tasks-file", help="tasks YAML; default evals/data/tasks.yaml")
     args = parser.parse_args()
-    if not (args.validate or args.records or args.export_items):
-        parser.error("give --validate, a records file, or --export-items")
+    if not (args.validate or args.records or args.export_answers):
+        parser.error("give --validate, a records file, or --export-answers")
 
-    tasks = load_task_index(args.tasks_file) if (args.records or args.export_items) else {}
-    if args.export_items:
-        export_items(Path(args.export_items), args.n, Path(args.labels_dir) / "items.json", tasks, args.seed,
-                     args.force)
+    tasks = load_task_index(args.tasks_file) if (args.records or args.export_answers) else {}
+    if args.export_answers:
+        export_answers(Path(args.export_answers), args.n, Path(args.labels_dir), tasks, args.seed, args.force)
     if args.validate or args.records:
         judge = load_judge(args.judge)
         if args.validate:

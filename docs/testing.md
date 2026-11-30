@@ -46,6 +46,9 @@ All are environment variables; `scripts/start_stack.sh` sets them for you.
 
 The proxy fails closed: it does not start without `MODE`, without a reachable mailbox, or if the mailbox lacks a required tool.
 
+- Run `python scripts/check_content.py --require-review pilot` and confirm that every line says `ok`.
+
+
 To start the servers by hand instead of with the script:
 
 ```bash
