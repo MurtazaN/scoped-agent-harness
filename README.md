@@ -1,4 +1,4 @@
-# scoped-agent-harness
+# Scoped-agent-harness
 
 The experiment harness for *Beyond Instructions: Enforced Access Boundaries in LLM Agents* (CS 6983).
 A LangGraph agent answers questions over a synthetic student mailbox. Every tool call passes through a
@@ -11,28 +11,12 @@ Java MCP proxy, which either passes results through unchanged or enforces a labe
 
 The manipulated variable is the proxy's mode. The model, prompts, tasks, decoding settings and mailbox stay the same across both conditions.
 
-## 1. Status
-
-| Part | Folder | Plan | Status |
-|---|---|---|---|
-| Agent graph and model layer | `app/` | phases 6a, 6b | Built |
-| Mailbox MCP server | `mailbox_server/` | phase 1 | Built |
-| Scoping proxy (both modes) | `proxy/` | phases 2a, 4, 5 | Built |
-| Model hosts (Gemini, Ollama) | `scripts/`, `ollama/` | phase 2b | Built |
-| Content checker and loaders | `scripts/check_content.py`, `evals/conditions.py`, `evals/checks.py` | phase 3, Tasks 1–4 | Built |
-| Study content (mailbox, tasks) | `data/mailbox/`, `evals/data/tasks.yaml` | phase 3 Task 5, phase 11 | Skeletons only; not written |
-| Runner, scoring, judge | `run_eval.py`, `score_eval.py`, `judge_eval.py` | phases 7, 8, 9 | Built; no live model run yet |
-| Docker Compose stack | `docker-compose.yml` | phase 10 | Not built (the proxy image builds) |
-| Pilot and results | `results/` | phase 12 | Not run |
-
-The full design is in `docs/superpowers/specs/2026-11-20-experiment-harness-design.md`, and the plans are indexed in `docs/plans/README.md`.
-
-## 2. Requirements
+## 1. Requirements
 
 - Python 3.13
 - JDK 21 or newer (the proxy builds with the bundled Maven wrapper; no Maven install is needed)
 - Docker, only for the proxy image
-- Ollama, only for the Qwen model and the judge
+- Ollama, (Qwen 3.5 4B)
 - A free Gemini key from Google AI Studio, only for the Gemini model
 
 ## 3. Setup
@@ -41,13 +25,16 @@ The full design is in `docs/superpowers/specs/2026-11-20-experiment-harness-desi
 python3.13 -m venv .venv
 source .venv/bin/activate            # Windows PowerShell: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-cp .env.example .env                 # then fill in GOOGLE_API_KEY; never commit .env
+cp .env.example .env                 
 ```
 
-Model hosts (optional until the runner exists):
+Then fill in GOOGLE_API_KEY
+
+Model hosts:
 
 ```bash
-scripts/setup_ollama.sh              # pulls qwen3.5:9b-q4_K_M and gpt-oss:20b (about 21 GB) and builds harness-qwen3.5-9b
+ollama pull qwen3.5:4b                                            # the agent's base model, also the judge for now
+ollama create harness-qwen3.5-4b -f ollama/qwen3.5-4b-harness.Modelfile   # fixes sampling to Gemini's values
 python scripts/check_hosts.py        # add --skip-gemini or --skip-ollama to check one host
 ```
 
@@ -71,8 +58,9 @@ It needs bash and curl; on Windows, run it in Git Bash with `PYTHON=.venv/Script
 Start each in its own terminal, from the repository root.
 
 ```bash
-# 1. Mailbox on port 8000 (the study mailbox data/mailbox/ does not exist yet, so use the test fixture)
-MAILBOX_DATA_DIR=tests/fixtures/mailbox python -m mailbox_server
+# 1. Mailbox on port 8000, serving the 80 study messages in data/mailbox/
+python -m mailbox_server
+#    For a quick check with the 8 test messages instead: MAILBOX_DATA_DIR=tests/fixtures/mailbox python -m mailbox_server
 #    Windows PowerShell: $env:MAILBOX_DATA_DIR="tests/fixtures/mailbox"; python -m mailbox_server
 
 # 2. Build the proxy jar once
@@ -121,20 +109,53 @@ The mailbox must listen on `0.0.0.0` for a container to reach it.
 
 ## 7. Evals
 
-Start the mailbox (`python -m mailbox_server`, which serves `data/mailbox/`) and both proxies as in section 5, then:
+### 7.1 Before the first run
+
+1. The content check passes, including sign-off: every pilot task in `evals/data/tasks.yaml` has a name in `reviewed_by`.
+
+   ```bash
+   python scripts/check_content.py --require-review pilot     # every line ok, then "pilot tasks 14: ..."
+   ```
+
+2. Commit your work. Each record stores the current commit (`harness_commit`), so uncommitted code is not traceable.
+3. `.env` holds `GOOGLE_API_KEY` (Gemini only), and `python scripts/check_hosts.py` passes.
+4. The mailbox (serving `data/mailbox/`, not the test fixture) and both proxies are running, as in section 5.
+
+### 7.2 Run, score and judge
+
+Use the same steps for each model: `qwen` (local, about 3 minutes a run) and `gemini` (free tier).
 
 ```bash
-# Run: every pilot task, both conditions, one trial each. Rerun the same command to resume or retry.
-python run_eval.py --experiment pilot --model gemini --tasks pilot --runs 1
+# 1. Run every pilot task under both conditions, one trial each. Rerun the same command to resume or retry.
 python run_eval.py --experiment pilot --model qwen --tasks pilot --runs 1
 
-# Score the saved records (writes a summary into the folder).
-python score_eval.py results/pilot/gemini
+# 2. Score the saved records; writes measures.csv and summary.md into the folder.
+python score_eval.py results/pilot/qwen
 
-# Judge the answers, then check the judge against the human labels.
-python judge_eval.py results/pilot/gemini/proxy_enforced.jsonl
+# 3. Judge the answers, one records file per condition.
+python judge_eval.py results/pilot/qwen/instruction_only.jsonl
+python judge_eval.py results/pilot/qwen/proxy_enforced.jsonl
+
+# 4. Rescore, so the summary includes the judge's verdicts.
+python score_eval.py results/pilot/qwen
+```
+
+### 7.3 Check the judge against human labels
+
+```bash
+# 1. Export 20 answers to evals/data/human_labels/items.json.
+python judge_eval.py --export-items results/pilot/qwen --n 20
+
+# 2. Two people label every item by hand, into labels_a.json and labels_b.json in the same folder,
+#    then agree a consensus.json (the format is in docs/plans/phase_12_pilot_and_readme.md, Task 8).
+
+# 3. Compare the judge with the human labels.
 python judge_eval.py --validate
 ```
+
+The judge is currently `qwen3.5:4b`, the same base model as the Qwen agent; report that when you report the agreement.
+
+### 7.4 Exit codes and where results go
 
 | Exit code of `run_eval.py` | Meaning |
 |---|---|

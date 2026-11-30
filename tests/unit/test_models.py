@@ -12,9 +12,9 @@ from langchain_openai import ChatOpenAI
 from app.models import MODELS, load_model
 
 def test_models_has_the_four_contract_keys():
-    assert list(MODELS) == ["gemini", "qwen", "gemini-openrouter", "qwen-openrouter"]
+    assert list(MODELS) == ["gemini", "qwen"]
     assert MODELS["gemini"]["model_id"] == "gemini-3.5-flash-lite"
-    assert MODELS["qwen"]["model_id"] == "harness-qwen3.5-9b"
+    assert MODELS["qwen"]["model_id"] == "harness-qwen3.5-4b"
     assert (MODELS["gemini"]["timeout_s"], MODELS["qwen"]["timeout_s"]) == (600, 1800)
 
 
@@ -33,18 +33,3 @@ def test_qwen_client_sends_only_the_seed_and_the_think_switch():
     assert params["options"] == {"seed": 123}
     assert params["think"] is True
 
-
-def test_openrouter_gemini_pins_the_provider_and_sends_no_sampling(monkeypatch):
-    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
-    model = load_model("gemini-openrouter", 5)
-    assert isinstance(model, ChatOpenAI) and model.temperature is None and model.seed == 5
-    assert model.extra_body == {
-        "provider": {"order": ["google-ai-studio"], "allow_fallbacks": False},
-        "reasoning": {"effort": "medium"},
-    }
-
-
-def test_openrouter_qwen_refuses_to_load_without_a_pinned_provider(monkeypatch):
-    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
-    with pytest.raises(ValueError):
-        load_model("qwen-openrouter", 1)

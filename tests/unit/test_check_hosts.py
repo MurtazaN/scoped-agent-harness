@@ -13,9 +13,8 @@ check_hosts = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(check_hosts)
 
 TAGS = [
-    {"name": "qwen3.5:9b-q4_K_M", "digest": "d1"},
-    {"name": "gpt-oss:20b", "digest": "d2"},
-    {"name": "harness-qwen3.5-9b:latest", "digest": "d3"},
+    {"name": "qwen3.5:4b", "digest": "d1"},
+    {"name": "harness-qwen3.5-4b:latest", "digest": "d3"},
 ]
 
 
@@ -33,7 +32,7 @@ def test_check_ollama_passes_when_every_model_is_present(monkeypatch):
 
 def test_check_ollama_reports_missing_models(monkeypatch):
     monkeypatch.setattr(check_hosts, "httpx", fake_httpx(tags=TAGS[:1]))
-    assert len(check_hosts.check_ollama("http://ollama")) == 2
+    assert len(check_hosts.check_ollama("http://ollama")) == 1
 
 
 def test_main_exits_nonzero_when_a_check_raises(monkeypatch):

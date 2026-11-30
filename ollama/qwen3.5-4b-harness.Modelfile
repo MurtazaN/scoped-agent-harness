@@ -1,5 +1,5 @@
-# Harness build of Qwen 3.5 9B. Sampling matches Gemini 3.5 Flash-Lite's fixed values (design 4.2 and 6.3 item 10).
-FROM qwen3.5:9b-q4_K_M
+# Harness build of Qwen 3.5 4B (switched from 9B on 2026-11-30). Sampling matches Gemini 3.5 Flash-Lite's fixed values (design 4.2 and 6.3 item 10).
+FROM qwen3.5:4b
 PARAMETER temperature 1.0
 PARAMETER top_p 0.95
 PARAMETER top_k 64

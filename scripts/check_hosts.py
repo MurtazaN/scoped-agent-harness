@@ -16,8 +16,9 @@ from langchain_ollama import ChatOllama
 from pydantic import BaseModel
 
 ROOT = Path(__file__).resolve().parent.parent
-HARNESS_MODEL = "harness-qwen3.5-9b"
-REQUIRED_MODELS = ("qwen3.5:9b-q4_K_M", "gpt-oss:20b", HARNESS_MODEL)
+HARNESS_MODEL = "harness-qwen3.5-4b"
+# The judge uses the base model too (evals/judge.py).
+REQUIRED_MODELS = ("qwen3.5:4b", HARNESS_MODEL)
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 PROMPT = "Reply with the single word: ready."
 
@@ -37,7 +38,7 @@ def check_ollama(base: str) -> list[str]:
         digest = find_digest(tags, name)
         print(f"model {name}: digest {digest or 'MISSING'}")
         if digest is None:
-            problems.append(f"{name} is missing; run scripts/setup_ollama.sh")
+            problems.append(f"{name} is missing; see the README, section 3")
     return problems
 
 
