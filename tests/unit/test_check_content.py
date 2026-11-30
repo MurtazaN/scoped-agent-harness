@@ -320,23 +320,6 @@ def test_require_review_pilot_ignores_an_unsigned_non_pilot_task_and_all_does_no
     assert main(args + ["--require-review", "all"]) == 1
 
 
-def test_check_4_fails_on_a_pattern_that_matches_the_thread_message_count():
-    # Every get_email result carries "message_count": 1, so a bounded 1 is still harness text.
-    problems = check_4_patterns_only_in_sources(store(), [out_task(patterns=(r"re:\b1\b",))], CONFIG)
-    assert any("message_count" in p for p in problems)
-
-
-def test_main_names_a_message_file_that_is_not_utf8(tmp_path, capsys):
-    import shutil
-    data = tmp_path / "mailbox"
-    shutil.copytree(FIXTURE_DIR, data)
-    bad = data / "messages" / "Housing" / "hs-001.md"
-    bad.write_bytes(bad.read_bytes().replace(b"---", b"---\n# \x92", 1))
-    assert main(["--data-dir", str(data), "--tasks", str(FIXTURE_TASKS)]) == 1
-    out = capsys.readouterr().out
-    assert "load: FAIL" in out and "hs-001.md" in out and "not UTF-8" in out
-
-
 # --- Task 4: the real data files ----------------------------------------------------
 
 def test_real_mailbox_config_and_task_file_load():

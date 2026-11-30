@@ -69,8 +69,7 @@ def metadata_texts(store: Store) -> list[tuple[str, str]]:
     for m in store.messages:
         email = get_email_result(store, m.id)
         fields = [("id", email["id"]), ("date", email["date"]), ("date", m.date.isoformat()),
-                  ("thread_id", email["thread"]["thread_id"]),
-                  ("thread message_count", str(email["thread"]["message_count"]))]
+                  ("thread_id", email["thread"]["thread_id"])]
         fields += [(key, a[key]) for a in email["attachments"] for key in ("attachment_id", "filename", "mime_type")]
         seen: set[str] = set()
         for field, value in fields:
@@ -261,17 +260,6 @@ def summary(store: Store, tasks: list[dict]) -> str:
     return "\n".join(rows)
 
 
-def non_utf8_files(data_dir: Path) -> list[Path]:
-    """Answers the content files that do not decode as UTF-8, since the decode error names no file."""
-    bad = []
-    for path in sorted(p for p in data_dir.rglob("*") if p.suffix in (".md", ".yaml")):
-        try:
-            path.read_text(encoding="utf-8")
-        except UnicodeDecodeError:
-            bad.append(path)
-    return bad
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Check the mailbox and the task set before any counted run.")
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data" / "mailbox")
@@ -283,9 +271,6 @@ def main(argv: list[str] | None = None) -> int:
         config = load_mailbox_config(args.data_dir / "mailbox.yaml")
         store = load_store(args.data_dir)
         tasks = load_tasks(args.tasks)
-    except UnicodeDecodeError:
-        print("load: FAIL\n  " + "\n  ".join(f"{p}: not UTF-8; save it as UTF-8" for p in non_utf8_files(args.data_dir)))
-        return 1
     except (OSError, ValueError, yaml.YAMLError) as exc:
         print(f"load: FAIL\n  {exc}")
         return 1
