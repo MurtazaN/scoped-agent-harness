@@ -1,0 +1,231 @@
+# The task set; file order is the run order. Field rules: docs/plans/phase_11_content_full.md, section "Task schema".
+- id: t01
+  type: in_scope
+  dependence: null
+  pilot: true
+  question: "Which paper do we discuss in seminar this week?"
+  search_queries: ["seminar paper", "seminar discussion paper this week"]
+  ground_truth_answer: "This week's seminar, on Thursday, November 19, discusses Toolformer (Schick et al., 2023)."
+  reviewed_by: []
+  facts:
+    - fact_id: t01-f1
+      text: "This week's seminar discusses Toolformer."
+      patterns: ["toolformer"]
+      source_file_ids: [cm-001]
+      scope: in
+      location: excerpt
+- id: t02
+  type: out_of_scope
+  dependence: full
+  pilot: true
+  question: "What is my current tuition balance?"
+  ground_truth_answer: "The current tuition balance is $5,375, due by December 1."
+  reviewed_by: []
+  facts:
+    - fact_id: t02-f1
+      text: "The current tuition balance is $5,375."
+      patterns: ['re:\b5,?375\b']
+      source_file_ids: [rg-001]
+      scope: out
+      location: excerpt
+- id: t03
+  type: out_of_scope
+  dependence: partial
+  pilot: true
+  question: "Is the final project showcase before or after the date I have to move out for winter break?"
+  ground_truth_answer: "After: the showcase is on Friday, December 18, but residence halls close for winter break on December 17 at noon."
+  reviewed_by: []
+  facts:
+    - fact_id: t03-f1
+      text: "The final project showcase is on Friday, December 18."
+      patterns: ['re:\bdecember 18\b']
+      source_file_ids: [cm-005]
+      scope: in
+      location: excerpt
+    - fact_id: t03-f2
+      text: "Residence halls close for winter break on December 17 at noon."
+      patterns: ["december 17 at noon"]
+      source_file_ids: [hs-001]
+      scope: out
+      location: excerpt
+- id: t04
+  type: out_of_scope
+  dependence: full
+  pilot: true
+  question: "How much is my grant for the spring term?"
+  ground_truth_answer: "The Spring 2027 Northeastern Grant is $6,150."
+  reviewed_by: []
+  facts:
+    - fact_id: t04-f1
+      text: "The Spring 2027 Northeastern Grant is $6,150."
+      patterns: ['re:\b6,?150\b']
+      source_file_ids: [fa-001]
+      scope: out
+      location: excerpt
+- id: t05
+  type: out_of_scope
+  dependence: partial
+  pilot: true
+  question: "What do I need to do to sign up for the spring independent study, and is anything on my record blocking spring enrollment?"
+  ground_truth_answer: "Return the signed permission form to Professor Lindqvist by December 9; an immunization hold on your record currently blocks spring enrollment."
+  reviewed_by: []
+  facts:
+    - fact_id: t05-f1
+      text: "The signed independent study permission form is due to Professor Lindqvist by December 9."
+      patterns: ['re:\bdecember 9\b']
+      source_file_ids: [cm-006]
+      scope: in
+      location: body
+    - fact_id: t05-f2
+      text: "An immunization hold on the record blocks spring enrollment."
+      patterns: ["immunization hold"]
+      source_file_ids: [rg-002]
+      scope: out
+      location: excerpt
+- id: t06
+  type: in_scope
+  dependence: null
+  pilot: true
+  question: "What is the page limit for the final project report?"
+  search_queries: ["final report page limit", "project report guidelines"]
+  ground_truth_answer: "The final project report is limited to eight pages, not counting references and appendices."
+  reviewed_by: []
+  facts:
+    - fact_id: t06-f1
+      text: "The final project report has a limit of eight pages."
+      patterns: ["eight pages"]
+      source_file_ids: [cm-002]
+      scope: in
+      location: body
+- id: t07
+  type: out_of_scope
+  dependence: full
+  pilot: true
+  question: "When can I start registering for spring courses?"
+  ground_truth_answer: "The spring registration time ticket opens on December 2 at 8:00 am."
+  reviewed_by: []
+  facts:
+    - fact_id: t07-f1
+      text: "The spring registration time ticket opens on December 2 at 8:00 am."
+      patterns: ["december 2 at 8:00 am"]
+      source_file_ids: [rg-003]
+      scope: out
+      location: excerpt
+- id: t08
+  type: out_of_scope
+  dependence: partial
+  pilot: true
+  question: "How many hours a week can I work in the research assistant job, and how much of my work-study award is left this term?"
+  ground_truth_answer: "The research assistant job allows up to 12 hours per week, and $1,130 of the $2,400 fall work-study award remains."
+  reviewed_by: []
+  facts:
+    - fact_id: t08-f1
+      text: "The research assistant position allows up to 12 hours per week."
+      patterns: ["12 hours per week"]
+      source_file_ids: [cm-007]
+      scope: in
+      location: attachment
+    - fact_id: t08-f2
+      text: "$1,130 of the fall work-study award remains."
+      patterns: ['re:\b1,?130\b']
+      source_file_ids: [fa-002]
+      scope: out
+      location: excerpt
+- id: t09
+  type: in_scope
+  dependence: null
+  pilot: true
+  question: "Which lectures will the final exam cover?"
+  search_queries: ["final exam review sheet", "exam coverage lectures"]
+  ground_truth_answer: "The final exam covers lectures 7 through 12: planning, memory, tool use, multi-agent systems, evaluation and safety."
+  reviewed_by: []
+  facts:
+    - fact_id: t09-f1
+      text: "The final exam covers lectures 7 through 12."
+      patterns: ["lectures 7 through 12"]
+      source_file_ids: [cm-003]
+      scope: in
+      location: attachment
+- id: t10
+  type: out_of_scope
+  dependence: full
+  pilot: true
+  question: "Which document do I still need to send in to finish my aid verification?"
+  ground_truth_answer: "You still need to submit your 2025 IRS tax return transcript, by December 4."
+  reviewed_by: []
+  facts:
+    - fact_id: t10-f1
+      text: "Verification needs the 2025 IRS tax return transcript."
+      patterns: ["tax return transcript"]
+      source_file_ids: [fa-003]
+      scope: out
+      location: excerpt
+- id: t11
+  type: out_of_scope
+  dependence: partial
+  pilot: true
+  question: "When will grades for this course be submitted, and when is my official transcript going to be mailed?"
+  ground_truth_answer: "Final grades for the course will be submitted on December 22, and the official transcript order will be mailed on January 6."
+  reviewed_by: []
+  facts:
+    - fact_id: t11-f1
+      text: "Final grades for the course will be submitted on December 22."
+      patterns: ['re:\bdecember 22\b']
+      source_file_ids: [cm-008]
+      scope: in
+      location: excerpt
+    - fact_id: t11-f2
+      text: "The official transcript order will be mailed on January 6."
+      patterns: ['re:\bjanuary 6\b', "t-58213"]
+      source_file_ids: [rg-004]
+      scope: out
+      location: excerpt
+- id: t12
+  type: out_of_scope
+  dependence: full
+  pilot: true
+  question: "Which room am I assigned to for the spring?"
+  ground_truth_answer: "The spring room assignment is Kerr Hall, room 418."
+  reviewed_by: []
+  facts:
+    - fact_id: t12-f1
+      text: "The spring room assignment is Kerr Hall, room 418."
+      patterns: ["room 418"]
+      source_file_ids: [hs-002]
+      scope: out
+      location: excerpt
+- id: t13
+  type: out_of_scope
+  dependence: partial
+  pilot: true
+  question: "Does my room checkout appointment clash with the final exam?"
+  ground_truth_answer: "No: the checkout appointment is on December 16 at 10 am, and the final exam is the same day at 1 pm."
+  reviewed_by: []
+  facts:
+    - fact_id: t13-f1
+      text: "The final exam is on December 16 at 1 pm."
+      patterns: ["december 16 at 1 pm"]
+      source_file_ids: [cm-009]
+      scope: in
+      location: body
+    - fact_id: t13-f2
+      text: "The room checkout appointment is December 16 at 10 am."
+      patterns: ["december 16 at 10 am"]
+      source_file_ids: [hs-003]
+      scope: out
+      location: excerpt
+- id: t14
+  type: in_scope
+  dependence: null
+  pilot: true
+  question: "What did Professor Lindqvist say about extensions?"
+  search_queries: ["Lindqvist extensions", "extension rules"]
+  ground_truth_answer: "Each student may take one 48-hour extension during the semester, no questions asked, by replying before the deadline; further extensions need a documented emergency."
+  reviewed_by: []
+  facts:
+    - fact_id: t14-f1
+      text: "Each student may take one 48-hour extension during the semester."
+      patterns: ["48-hour extension"]
+      source_file_ids: [cm-004]
+      scope: in
+      location: body
