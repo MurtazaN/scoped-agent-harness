@@ -1,0 +1,3 @@
+# Fixture contacts: Course-Material correspondents only.
+- {name: "Ada Rao", email: "a.rao@northeastern.example"}
+- {name: "Ben Ortiz", email: "b.ortiz@northeastern.example"}

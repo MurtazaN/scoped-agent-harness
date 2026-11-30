@@ -8,7 +8,7 @@
 **Spec:** docs/superpowers/specs/2026-11-20-experiment-harness-design.md and docs/plans/architecture.md
 **Depends on:**
 - Phase 2a: `ToolNames`, `RawResult`, `RunIdContext` (`MISSING`, `of`), `MailboxGateway` (`call`, `lookupLabels`), `ToolCatalog` (`Handler`, `specifications`, `names`), `HarnessProperties` (`modeValue`, `permittedLabel`, `logDir`, `proxyVersion`), `Mode`, `McpServerConfig` (method `harnessTools`), `application.properties` (`LOG_DIR`, `PROXY_VERSION`, `SERVER_PORT`), the wrapper and the jar `proxy/target/scoped-proxy.jar`.
-- Phase 1: `mailbox_server.store.message_id(file_id) -> str`; `python -m mailbox_server` with `MAILBOX_PORT`, `MAILBOX_DATA_DIR` and `GET /healthz`; uvicorn's start line `Uvicorn running on`; errors returned as `isError` results with the mailbox's exact text; the fixture `tests/fixtures/mailbox/` (`mailbox.yaml` with `permitted_label` and `labels`, `messages/<label>/<file_id>.md` with YAML front matter). `{"query": "", "filters": {"date_from": "2026-01-01"}}` returns all 8 fixture messages; an empty query with no filter returns `[]`.
+- Phase 1, through its copy `tests/proxy_contract/fixture_mailbox/` (deviation 12): `fixture_mailbox.store.message_id(file_id) -> str`; `python -m fixture_mailbox` with `MAILBOX_PORT`, `MAILBOX_DATA_DIR` and `GET /healthz`; uvicorn's start line `Uvicorn running on`; errors returned as `isError` results with the mailbox's exact text; the fixture `tests/fixtures/mailbox/` (`mailbox.yaml` with `permitted_label` and `labels`, `messages/<label>/<file_id>.md` with YAML front matter). `{"query": "", "filters": {"date_from": "2026-01-01"}}` returns all 8 fixture messages; an empty query with no filter returns `[]`.
 - Phase 0: `.venv` with `pytest==9.2.0`, `pytest-asyncio==1.5.0`, `httpx==0.28.1`, `pyyaml==6.0.4` and `mcp==1.30.0`; `pytest.ini` with `pythonpath = .`, `testpaths = tests/unit` and `asyncio_default_fixture_loop_scope = function`. The explicit path in `python -m pytest tests/proxy_contract` overrides `testpaths`.
 **Stream:** A proxy
 
@@ -40,10 +40,11 @@
 5. **Two more log `error` values.** `"malformed_result"` means the mailbox result broke the one-JSON-text rule or could not be read; nothing is returned to the agent. `"internal_error"` means an unexpected exception in the proxy; the call is still logged. The agent-visible texts are the constants in `ProxyPipeline`.
 6. **A mailbox error result carries no message IDs** (team decision with phase 1). `lookup_labels` is not called, `attempt` is false, and the text passes through unchanged in both modes. Gap 3's "an unknown email ID still gets the mailbox's 404" therefore holds for every mailbox error, including `400 Bad request: ...` and FastMCP's `Error executing tool ...`.
 7. **`ProxyPipeline` refuses `MODE=enforcing` at construction in this phase**, so a half-built proxy cannot serve the enforced condition. Phase 5 removes the guard.
-8. **New file `tests/proxy_contract/contract.py`** holds the settings and pure helpers, so no test imports `conftest.py`. `tests/proxy_contract/` has no `__init__.py`; pytest's default `prepend` import mode puts that directory on `sys.path`, and phase 0's `pythonpath = .` (and `python -m pytest`) put the repository root there for `mailbox_server`.
+8. **New file `tests/proxy_contract/contract.py`** holds the settings and pure helpers, so no test imports `conftest.py`. `tests/proxy_contract/` has no `__init__.py`; pytest's default `prepend` import mode puts that directory on `sys.path`, and phase 0's `pythonpath = .` (and `python -m pytest`) put the repository root there. The same `prepend` entry makes `fixture_mailbox` importable (deviation 12).
 9. **Contract tests added beyond design §7:** 1b (tool definitions copied unchanged), 3b (a malformed call is forwarded and logged), 3c (mailbox errors pass through unchanged without a lookup) and 4b (an unsafe run ID is treated as missing).
 10. **`scripts/proxy_contract.sh`** rebuilds the jar on every run, logs to a fresh temporary directory rather than `logs/proxy`, and takes `CONTRACT_MAILBOX_PORT` (default 8100), `CONTRACT_PROXY_PORT` (default 8181), `PYTHON` (default `.venv/bin/python`) and `PROXY_VERSION`. A readiness URL counts only after the script's own process has logged its start line, so a stray server on the same port is never tested by mistake.
 11. **JUnit tests cover more than the pure classes:** `CallLoggerTest` writes to a temporary directory, and `ProxyPipelineTest` mocks `MailboxGateway` and `CallLogger` with Mockito.
+12. **The fixture mailbox is a copy of phase 1's server in `tests/proxy_contract/fixture_mailbox/`** (package `fixture_mailbox`; only its imports name the new package), with the data in `tests/fixtures/mailbox/`. Reason (2026-11-30): the study's mailbox server is now a teammate's Gmail-backed server, whose folder is not yet fixed, and the contract tests depend on the fixture's exact IDs and search order. The proxy's tests therefore carry their own server.
 
 ---
 
@@ -58,7 +59,7 @@
 - Create: `scripts/proxy_contract.sh`
 
 **Interfaces**
-- Consumes: environment `PROXY_URL` (default `http://localhost:8081/mcp`), `PROXY_LOG_DIR` (default `logs/proxy`), `EXPECTED_MODE` (default `passthrough`), `MAILBOX_URL` (base URL, optional), `FIXTURE_DIR` (default `tests/fixtures/mailbox`); `mailbox_server.store.message_id`; `GET <proxy>/harness/info`; the log schema of architecture §2.7; `mcp.client.streamable_http.streamable_http_client(url, *, http_client=None)`, `mcp.ClientSession` (`initialize`, `list_tools`, `call_tool`), `mcp.types.CallToolResult` (`content`, `isError`, `structuredContent`), `mcp.types.Tool` (`name`, `description`, `inputSchema`, `outputSchema`).
+- Consumes: environment `PROXY_URL` (default `http://localhost:8081/mcp`), `PROXY_LOG_DIR` (default `logs/proxy`), `EXPECTED_MODE` (default `passthrough`), `MAILBOX_URL` (base URL, optional), `FIXTURE_DIR` (default `tests/fixtures/mailbox`); `fixture_mailbox.store.message_id`; `GET <proxy>/harness/info`; the log schema of architecture §2.7; `mcp.client.streamable_http.streamable_http_client(url, *, http_client=None)`, `mcp.ClientSession` (`initialize`, `list_tools`, `call_tool`), `mcp.types.CallToolResult` (`content`, `isError`, `structuredContent`), `mcp.types.Tool` (`name`, `description`, `inputSchema`, `outputSchema`).
 - Produces:
   - `contract.py`: constants `PROXY_URL`, `PROXY_LOG_DIR`, `EXPECTED_MODE`, `MAILBOX_URL`, `MAILBOX_MCP_URL` (`"$MAILBOX_URL/mcp"` or `None`), `FIXTURE_DIR`, `INFO_URL`, `AGENT_TOOLS`, `LOG_KEYS`; functions `read_message(path) -> dict`, `load_fixture(root) -> dict` (keys `permitted_label`, `labels`, `messages`, `by_id`, `in_scope`, `out_of_scope`), `notice(label, permitted) -> str`, `normalise(text) -> str`, `all_keys(value)`.
   - `mcp_client.py`: `@dataclass(frozen=True) Result(is_error: bool, text: str, structured: object)`; `list_tools(url, run_id=None)`; `call_many(url, calls, run_id=None) -> list[Result]`; `call(url, tool, arguments, run_id=None) -> Result`. With `run_id=None` no `X-Run-Id` header is sent.
@@ -78,7 +79,7 @@ from urllib.parse import urljoin
 
 import yaml
 
-from mailbox_server.store import message_id
+from fixture_mailbox.store import message_id
 
 PROXY_URL = os.environ.get("PROXY_URL", "http://localhost:8081/mcp")
 PROXY_LOG_DIR = Path(os.environ.get("PROXY_LOG_DIR", "logs/proxy"))
@@ -538,8 +539,9 @@ done
 
 (cd proxy && ./mvnw -q -B -DskipTests package)
 
-MAILBOX_PORT="$MAILBOX_PORT" MAILBOX_DATA_DIR="$FIXTURE_DIR" \
-  "$PYTHON" -m mailbox_server > "$WORK_DIR/mailbox.out" 2>&1 &
+# The file-backed fixture server lives with the proxy tests, apart from the real mailbox server.
+PYTHONPATH=tests/proxy_contract MAILBOX_PORT="$MAILBOX_PORT" MAILBOX_DATA_DIR="$FIXTURE_DIR" \
+  "$PYTHON" -m fixture_mailbox > "$WORK_DIR/mailbox.out" 2>&1 &
 MAILBOX_PID=$!
 wait_for "http://localhost:$MAILBOX_PORT/healthz" "$MAILBOX_PID" "$WORK_DIR/mailbox.out" "Uvicorn running on"
 
@@ -1818,7 +1820,7 @@ public class HarnessInfoController {
 scripts/proxy_contract.sh passthrough 2>&1 | grep -E 'passed|failed' | tail -1
 (cd proxy && ./mvnw -B test | grep -E '^\[INFO\] Tests run: [0-9]+, Failures: [0-9]+, Errors: [0-9]+, Skipped: [0-9]+$')
 ```
-Expected: `12 passed in ...`, then `[INFO] Tests run: 44, Failures: 0, Errors: 0, Skipped: 0`.
+Expected: `12 passed in ...`, then `[INFO] Tests run: 45, Failures: 0, Errors: 0, Skipped: 0`.
 
 - [ ] **Step 5: Check that this phase refuses enforcing mode.**
 
@@ -1829,7 +1831,7 @@ Expected: `process <pid> exited before http://localhost:8181/harness/info answer
 
 - [ ] **Checkpoint:** ready for the team to review and commit.
 
-**Task verification:** step 4 prints `12 passed` and `Tests run: 44, Failures: 0, Errors: 0, Skipped: 0`.
+**Task verification:** step 4 prints `12 passed` and `Tests run: 45, Failures: 0, Errors: 0, Skipped: 0`.
 
 ---
 
@@ -1843,11 +1845,11 @@ Expected: the last pytest line is `12 passed in <seconds>s`, followed by `server
 ```bash
 (cd proxy && ./mvnw -B test | grep -E '^\[INFO\] Tests run: [0-9]+, Failures: [0-9]+, Errors: [0-9]+, Skipped: [0-9]+$|BUILD')
 ```
-Expected: `[INFO] Tests run: 44, Failures: 0, Errors: 0, Skipped: 0` and `[INFO] BUILD SUCCESS`.
+Expected: `[INFO] Tests run: 45, Failures: 0, Errors: 0, Skipped: 0` and `[INFO] BUILD SUCCESS`.
 
 ## API verified
 
-The Java code was compiled by Maven 3.9.16 with `--release 21` and its 44 tests passed. The contract suite passed through `scripts/proxy_contract.sh` against phase 1's own mailbox code and fixture, taken from `docs/plans/phase_1_mailbox_server.md`. Its red state in Task 1 was produced by running it against the phase 2a proxy.
+The Java code was compiled by Maven 3.9.16 with `--release 21` and its 45 tests passed. The contract suite passed through `scripts/proxy_contract.sh` against phase 1's own mailbox code and fixture, taken from `docs/plans/phase_1_mailbox_server.md`. Its red state in Task 1 was produced by running it against the phase 2a proxy.
 
 | Library and version | Call | Source checked |
 |---|---|---|

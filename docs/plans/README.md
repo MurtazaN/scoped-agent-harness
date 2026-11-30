@@ -28,11 +28,11 @@
 |---|---|---|---|---|---|
 | 0 | [Skeleton](phase_0_skeleton.md) | A | none | `pip install -r requirements.txt` in a fresh venv, then `pip check`, prints the three pinned versions | Built |
 | 1 | [Mailbox server](phase_1_mailbox_server.md) | A | 0 | `pytest tests/unit/test_mailbox_server.py -q` gives 39 passed | Written; code run |
-| 2a | [Proxy skeleton](phase_2a_proxy_skeleton.md) | A | 1 | `./mvnw -B test` runs 16 tests; `connectivity_check.py --proxy http://localhost:8081/mcp` prints seven `PASS` lines | Written; code run |
+| 2a | [Proxy skeleton](phase_2a_proxy_skeleton.md) | A | 1 | `./mvnw -B test` runs 17 tests; `connectivity_check.py --proxy http://localhost:8081/mcp` prints seven `PASS` lines | Built; image built |
 | 2b | [Model hosts](phase_2b_model_hosts.md) | B | 0 | `pytest tests/unit/test_modelfile.py tests/unit/test_check_hosts.py -q` gives 6 passed; `python scripts/check_hosts.py` exits 0 | Built |
 | 3 | [Content tooling](phase_3_content_tooling.md) | C | 1 | `pytest tests/unit/test_check_content.py tests/unit/test_checks_patterns.py -q` gives 45 passed; `check_content.py` exits 0 | Written; code run |
-| 4 | [Proxy pass-through](phase_4_proxy_passthrough.md) | A | 2a | `scripts/proxy_contract.sh passthrough` gives 12 passed; `./mvnw -B test` runs 44 tests | Written; code run |
-| 5 | [Proxy enforcing](phase_5_proxy_enforcing.md) | A | 4 | `proxy_contract.sh passthrough` (12 passed), then `proxy_contract.sh enforcing` (17 passed), then `./mvnw -q test` (54 tests) | Written; code run |
+| 4 | [Proxy pass-through](phase_4_proxy_passthrough.md) | A | 2a | `scripts/proxy_contract.sh passthrough` gives 12 passed; `./mvnw -B test` runs 45 tests | Built |
+| 5 | [Proxy enforcing](phase_5_proxy_enforcing.md) | A | 4 | `proxy_contract.sh passthrough` (12 passed), then `proxy_contract.sh enforcing` (17 passed), then `./mvnw -q test` (58 tests) | Built |
 | 6a | [Model layer](phase_6a_llm_layer.md) | B | 0, 2b | Three test files give 19 passed | Built |
 | 6b | [Agent graph](phase_6b_agent_graph.md) | B | 6a, 1 | Four test files give 43 passed; the whole unit suite gives 68 passed | Built |
 | 7 | [Runner](phase_7_runner.md) | B | 6b, 4, 3 | `pytest tests/unit/test_records.py tests/unit/test_runner.py -q` gives 36 passed; one dev run; an unreachable proxy exits 1 | Written; code run |

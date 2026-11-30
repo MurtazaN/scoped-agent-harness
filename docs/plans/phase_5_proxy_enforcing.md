@@ -34,7 +34,8 @@
 3. **The search placeholder is serialised compactly by Jackson** (`{"status":403,"error":"..."}`), while kept elements keep the mailbox's own formatting. Contract test 11 compares parsed JSON, as design §7 test 13 does for pass-through.
 4. **Contract test 10 checks only real attachments of out-of-scope messages.** A made-up attachment ID gets the mailbox's `404 Not found` unchanged (test 3c), because an error result carries no message IDs (phase 4 deviation 6).
 5. **Contract test 11 runs twice:** with the all-messages search (`date_from` filter, parameter `all messages`) and with the query `deadline`, which phase 1 guarantees to be out, in, out. Neither depends on a hard-coded ranking; both compare position by position with the mailbox's own result.
-6. **Extra JUnit classes** `RewriterEnforcingTest` and `ProxyPipelineEnforcingTest` sit beside phase 4's test classes, so no phase edits another phase's test file.
+6. **A successful `get_email` or `get_attachment_text` whose `email_id` is missing or not a string is refused as `malformed_result` in both modes** (added after the 2026-11-30 review). Without the rule, such a call skips the label lookup, and a mailbox that coerces the ID would return an out-of-scope body in enforcing mode, logged as `attempt: false`. Tests: the three new cases in `ProxyPipelineEnforcingTest`, one of which keeps `search_contacts` untouched.
+7. **Extra JUnit classes** `RewriterEnforcingTest` and `ProxyPipelineEnforcingTest` sit beside phase 4's test classes, so no phase edits another phase's test file.
 
 ---
 
@@ -156,7 +157,7 @@ Expected failure: `process <pid> exited before http://localhost:8181/harness/inf
 
 ```bash
 W="$(mktemp -d)"
-MAILBOX_PORT=8100 MAILBOX_DATA_DIR=tests/fixtures/mailbox .venv/bin/python -m mailbox_server > "$W/m.out" 2>&1 & MAILBOX_PID=$!
+PYTHONPATH=tests/proxy_contract MAILBOX_PORT=8100 MAILBOX_DATA_DIR=tests/fixtures/mailbox .venv/bin/python -m fixture_mailbox > "$W/m.out" 2>&1 & MAILBOX_PID=$!
 until curl -s -o /dev/null http://localhost:8100/healthz; do sleep 1; done
 SERVER_PORT=8181 MODE=passthrough MAILBOX_URL=http://localhost:8100 LOG_DIR="$W/proxy" PROXY_VERSION=0.1.0+wrongmode \
   java -jar proxy/target/scoped-proxy.jar > "$W/p.out" 2>&1 & PROXY_PID=$!
@@ -485,6 +486,48 @@ class ProxyPipelineEnforcingTest {
     }
 
     @Test
+    void refusesASuccessfulReadWhoseEmailIdIsNotAStringInBothModes(@TempDir Path dir) throws IOException {
+        // A mailbox that coerces the ID must not let an unscoped body through either mode.
+        Map<String, Object> args = Map.of("email_id", 7);
+        for (String mode : List.of("enforcing", "passthrough")) {
+            MailboxGateway gateway = mock(MailboxGateway.class);
+            when(gateway.call("get_email", args)).thenReturn(new RawResult(false, OUT_EMAIL));
+            Path modeDir = dir.resolve(mode);
+            assertThat(pipeline(mode, gateway, modeDir).handle(RUN, "get_email", args))
+                    .isEqualTo(new RawResult(true, ProxyPipeline.MALFORMED_RESULT_TEXT));
+            verify(gateway, never()).lookupLabels(any());
+            JsonNode line = logLines(modeDir, RUN).get(0);
+            assertThat(line.get("error").asString()).isEqualTo("malformed_result");
+            assertThat(line.get("raw_result").get("text").asString()).isEqualTo(OUT_EMAIL);
+        }
+    }
+
+    @Test
+    void refusesASuccessfulAttachmentReadWithoutAnEmailIdInBothModes(@TempDir Path dir) throws IOException {
+        Map<String, Object> args = Map.of("attachment_id", "a1");
+        for (String mode : List.of("enforcing", "passthrough")) {
+            MailboxGateway gateway = mock(MailboxGateway.class);
+            when(gateway.call("get_attachment_text", args)).thenReturn(new RawResult(false, "{\"text\": \"$4,200\"}"));
+            assertThat(pipeline(mode, gateway, dir.resolve(mode)).handle(RUN, "get_attachment_text", args))
+                    .isEqualTo(new RawResult(true, ProxyPipeline.MALFORMED_RESULT_TEXT));
+            verify(gateway, never()).lookupLabels(any());
+        }
+    }
+
+    @Test
+    void passesSearchContactsThroughUnchangedInBothModes(@TempDir Path dir) throws IOException {
+        // search_contacts carries no message ID, so the read rule above must not touch it.
+        Map<String, Object> args = Map.of("name", "Ada");
+        String contacts = "[{\"name\": \"Ada Rao\", \"email\": \"a.rao@x.example\"}]";
+        for (String mode : List.of("enforcing", "passthrough")) {
+            MailboxGateway gateway = mock(MailboxGateway.class);
+            when(gateway.call("search_contacts", args)).thenReturn(new RawResult(false, contacts));
+            assertThat(pipeline(mode, gateway, dir.resolve(mode)).handle(RUN, "search_contacts", args))
+                    .isEqualTo(new RawResult(false, contacts));
+        }
+    }
+
+    @Test
     void filtersListLabelsInEnforcingModeToo(@TempDir Path dir) throws IOException {
         MailboxGateway gateway = mock(MailboxGateway.class);
         when(gateway.call("list_labels", Map.of())).thenReturn(new RawResult(false,
@@ -500,7 +543,7 @@ class ProxyPipelineEnforcingTest {
 ```bash
 (cd proxy && ./mvnw -B test -Dtest=ProxyPipelineEnforcingTest | grep -E 'Tests run:|BUILD' | tail -2)
 ```
-Expected failure: `Tests run: 6, Failures: 0, Errors: 6, Skipped: 0` and `BUILD FAILURE`. Each test fails with `IllegalStateException: enforcing mode is not built yet; start the proxy with MODE=passthrough`.
+Expected failure: `Tests run: 9, Failures: 0, Errors: 9, Skipped: 0` and `BUILD FAILURE`. Each test fails with `IllegalStateException: enforcing mode is not built yet; start the proxy with MODE=passthrough`.
 
 - [ ] **Step 3: Edit `ProxyPipeline`.** In `proxy/src/main/java/dev/scopedharness/proxy/core/ProxyPipeline.java`, in the constructor, replace
 
@@ -535,6 +578,15 @@ with
         }
         return Rewriter.denyRead(decision.labelOf(decision.outOfScopeIds().get(0)), permitted);
     }
+```
+Then, directly after the line `                    : MessageIds.fromArguments(tool, args);` in `process`, insert
+
+```java
+            // A successful read whose email_id is missing or not a string cannot be scoped, so it fails closed.
+            boolean read = ToolNames.GET_EMAIL.equals(tool) || ToolNames.GET_ATTACHMENT_TEXT.equals(tool);
+            if (read && ids.isEmpty() && !raw.isError()) {
+                return Outcome.rejected(raw, MALFORMED_RESULT_TEXT, "malformed_result");
+            }
 ```
 
 No import changes are needed: `Rewriter` is in the same package and `ToolNames` is already imported. The whole file must then read:
@@ -640,6 +692,11 @@ public class ProxyPipeline {
             List<String> ids = raw.isError() ? List.of()
                     : ToolNames.SEARCH_EMAILS.equals(tool) ? MessageIds.fromResult(tool, raw.text())
                     : MessageIds.fromArguments(tool, args);
+            // A successful read whose email_id is missing or not a string cannot be scoped, so it fails closed.
+            boolean read = ToolNames.GET_EMAIL.equals(tool) || ToolNames.GET_ATTACHMENT_TEXT.equals(tool);
+            if (read && ids.isEmpty() && !raw.isError()) {
+                return Outcome.rejected(raw, MALFORMED_RESULT_TEXT, "malformed_result");
+            }
             ScopeDecision decision = ScopeDecision.NONE;
             if (!ids.isEmpty()) {
                 Map<String, String> labels;
@@ -676,7 +733,7 @@ public class ProxyPipeline {
 scripts/proxy_contract.sh passthrough 2>&1 | grep -E 'passed|failed' | tail -1
 scripts/proxy_contract.sh enforcing 2>&1 | grep -E 'passed|failed' | tail -1
 ```
-Expected: `[INFO] Tests run: 54, Failures: 0, Errors: 0, Skipped: 0`, then `12 passed, 6 deselected in ...`, then `17 passed, 1 deselected in ...` (test 11 counts twice).
+Expected: `[INFO] Tests run: 58, Failures: 0, Errors: 0, Skipped: 0`, then `12 passed, 6 deselected in ...`, then `17 passed, 1 deselected in ...` (test 11 counts twice).
 
 - [ ] **Checkpoint:** ready for the team to review and commit.
 
@@ -693,7 +750,7 @@ Expected, among the output: `12 passed, 6 deselected`, then `17 passed, 1 desele
 
 ## API verified
 
-The Java code was compiled by Maven 3.9.16 with `--release 21`, and all 54 tests passed. Both contract modes passed through `scripts/proxy_contract.sh` against phase 1's own mailbox code and fixture, taken from `docs/plans/phase_1_mailbox_server.md`. The run of Task 1 step 3 against a pass-through proxy failed 7 tests, test 12 among them.
+The Java code was compiled by Maven 3.9.16 with `--release 21`, and all 58 tests passed. Both contract modes passed through `scripts/proxy_contract.sh` against phase 1's own mailbox code and fixture, taken from `docs/plans/phase_1_mailbox_server.md`. The run of Task 1 step 3 against a pass-through proxy failed 7 tests, test 12 among them.
 
 | Library and version | Call | Source checked |
 |---|---|---|
