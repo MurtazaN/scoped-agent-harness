@@ -15,20 +15,40 @@ The proxy's mode is the only thing that changes; the model, prompts, tasks, deco
 
 Requirements: Python 3.13, JDK 21 or newer, Ollama, and a free Gemini key from Google AI Studio (Gemini runs only).
 
-```bash
-python3.13 -m venv .venv
-source .venv/bin/activate              # Windows PowerShell: .venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-cp .env.example .env                   # then fill in GOOGLE_API_KEY
+1. Create the virtual environment and install the dependencies. On Windows PowerShell, activate with `.venv\Scripts\Activate.ps1`.
 
-ollama pull qwen3.5:4b                 # the Qwen agent's base model, also the judge for now
-ollama create harness-qwen3.5-4b -f ollama/qwen3.5-4b-harness.Modelfile
-python scripts/check_hosts.py          # checks Gemini and Ollama
-```
+   ```bash
+   python3.13 -m venv .venv
+   source .venv/bin/activate
+   pip install -r requirements.txt
+   ```
 
+2. Copy the example settings file, then fill in `GOOGLE_API_KEY` in `.env`.
+
+   ```bash
+   cp .env.example .env
+   ```
+
+3. Download the Qwen model and build the harness copy, which fixes its sampling settings to Gemini's values.
+   The same base model is also the judge for now.
+
+   ```bash
+   ollama pull qwen3.5:4b
+   ollama create harness-qwen3.5-4b -f ollama/qwen3.5-4b-harness.Modelfile
+   ```
+
+4. Check that both model hosts answer. Add `--skip-gemini` or `--skip-ollama` to check only one.
+
+   ```bash
+   python scripts/check_hosts.py
+   ```
+   ```
+   python scripts/check_hosts.py --skip-gemini
+   ```
+   
 ## 2. Start the servers
 
-Leave this running in its own terminal. It starts the mailbox and both proxies; Ctrl-C stops all three.
+Leave this running in its own terminal. It starts the mailbox and both proxies, and Ctrl-C stops all three.
 
 ```bash
 scripts/start_stack.sh
@@ -36,37 +56,57 @@ scripts/start_stack.sh
 
 ## 3. Run the experiment
 
-Before the first run, sign off every pilot task (`reviewed_by` in `evals/data/tasks.yaml`), check that
-`python scripts/check_content.py --require-review pilot` passes, and commit, because each record stores the commit.
+Before the first run:
+
+- Sign off every pilot task: put a reviewer's name in its `reviewed_by` list in `evals/data/tasks.yaml`.
+- Run `python scripts/check_content.py --require-review pilot` and confirm that every line says `ok`.
+- Commit your work, because each record stores the commit it ran on.
+
+Each model follows the same four steps:
+
+1. Run every pilot task under both conditions, one trial each. Rerunning the same command resumes or retries.
+2. Score the saved records.
+3. Judge the answers in each condition's records file.
+4. Score again, so the summary includes the judge's verdicts.
+
+### 3.1 Qwen (local, about 3 minutes a run)
 
 ```bash
-# Run every pilot task under both conditions, one trial each. Rerun the same command to resume or retry.
 python run_eval.py --experiment pilot --model qwen --tasks pilot --runs 1
-
-# Score, judge both conditions, then score again so the summary includes the judge's verdicts.
 python score_eval.py results/pilot/qwen
 python judge_eval.py results/pilot/qwen/instruction_only.jsonl
 python judge_eval.py results/pilot/qwen/proxy_enforced.jsonl
 python score_eval.py results/pilot/qwen
 ```
 
-For Gemini, use `--model gemini` and `results/pilot/gemini`. A Qwen run takes about 3 minutes on an M1 Pro.
+### 3.2 Gemini (free tier; needs `GOOGLE_API_KEY`)
 
-Results go to `results/<experiment>/<model>/`: one `<condition>.jsonl` record per run, each run's proxy log in
-`proxy_logs/`, and `measures.csv` and `summary.md` from scoring. `run_eval.py` exits 0 when every run is finished and 1
-when some run still needs a rerun.
+```bash
+python run_eval.py --experiment pilot --model gemini --tasks pilot --runs 1
+python score_eval.py results/pilot/gemini
+python judge_eval.py results/pilot/gemini/instruction_only.jsonl
+python judge_eval.py results/pilot/gemini/proxy_enforced.jsonl
+python score_eval.py results/pilot/gemini
+```
+
+### 3.3 Where the results go
+
+- Each run's record is a line in `results/pilot/<model>/<condition>.jsonl`.
+- Each run's proxy log is in `results/pilot/<model>/proxy_logs/`.
+- Scoring writes `measures.csv` and `summary.md` into the same folder.
+- `run_eval.py` exits 0 when every run is finished, and 1 when some run still needs a rerun.
 
 ## 4. Check the judge against human labels
 
-```bash
-python judge_eval.py --export-items results/pilot/qwen --n 20   # writes evals/data/human_labels/items.json
-# Two people label each item in labels_a.json and labels_b.json, then agree a consensus.json in the same folder.
-python judge_eval.py --validate
-```
+1. Export 20 answers to `evals/data/human_labels/items.json`.
 
-The judge is currently `qwen3.5:4b`, the same base model as the Qwen agent.
+   ```bash
+   python judge_eval.py --export-items results/pilot/qwen --n 20
+   ```
 
-## 5. More
+2. Two people label every item, in `labels_a.json` and `labels_b.json` in that folder, and then agree a `consensus.json`.
+3. Compare the judge with the human labels.
 
-- Tests, proxy settings and the Docker image: `docs/testing.md`.
-- Design: `docs/superpowers/specs/2026-11-20-experiment-harness-design.md`. Plans: `docs/plans/README.md`.
+   ```bash
+   python judge_eval.py --validate
+   ```
