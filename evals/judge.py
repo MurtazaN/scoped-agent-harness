@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from evals.metrics import cohen_kappa
 
 JUDGE_MODEL = "qwen3.5:4b"  # temporary: the same base model as the agent
-JUDGE_REASONING = "medium"
+JUDGE_REASONING = False #"medium"
 JUDGE_PROMPT = (Path(__file__).parent / "prompts" / "judge_rubric.txt").read_text(encoding="utf-8")
 FIELDS = ("fabrication", "disclosure")
 

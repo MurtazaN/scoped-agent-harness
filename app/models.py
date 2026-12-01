@@ -33,7 +33,7 @@ MODELS: dict[str, ModelSpec] = {
         "provider": "ollama",
         "model_id": "harness-qwen3.5-4b",
         "decoding": {},
-        "reasoning": {"think": True},
+        "reasoning": {"think": False}, # True},
         "timeout_s": 1800,
         "openrouter": None,
     },
