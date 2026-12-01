@@ -37,6 +37,23 @@ MODELS: dict[str, ModelSpec] = {
         "timeout_s": 1800,
         "openrouter": None,
     },
+    "lfm": {
+        "provider": "openrouter",
+        "model_id": "liquid/lfm-3-1.7b:free",
+        # OpenRouter takes sampling per request, so it gets the values the Qwen Modelfile fixes.
+        "decoding": {
+            "temperature": 1.0,
+            "top_p": 0.95,
+            "top_k": 64,
+            "min_p": 0.0,
+            "presence_penalty": 0.0,
+            "frequency_penalty": 0.0,
+            "repetition_penalty": 1.0,
+        },
+        "reasoning": {"think": False},
+        "timeout_s": 600,
+        "openrouter": {"provider_order": ["liquid"], "allow_fallbacks": False},
+    },
 }
 
 

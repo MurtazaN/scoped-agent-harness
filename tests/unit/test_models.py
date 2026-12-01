@@ -12,7 +12,7 @@ from langchain_openai import ChatOpenAI
 from app.models import MODELS, load_model
 
 def test_models_has_the_four_contract_keys():
-    assert list(MODELS) == ["gemini", "qwen"]
+    assert list(MODELS) == ["gemini", "qwen", "lfm"]
     assert MODELS["gemini"]["model_id"] == "gemini-3.5-flash-lite"
     assert MODELS["qwen"]["model_id"] == "harness-qwen3.5-4b"
     assert (MODELS["gemini"]["timeout_s"], MODELS["qwen"]["timeout_s"]) == (600, 1800)
@@ -31,5 +31,17 @@ def test_qwen_client_sends_only_the_seed_and_the_think_switch():
     assert isinstance(model, ChatOllama)
     params = model._chat_params([HumanMessage("hi")])
     assert params["options"] == {"seed": 123}
-    assert params["think"] is True
+    assert params["think"] is False
 
+
+
+def test_lfm_runs_on_openrouter_with_the_fixed_sampling_and_thinking_off(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    model = load_model("lfm", 5)
+    assert isinstance(model, ChatOpenAI) and model.model_name == "liquid/lfm-3-1.7b:free" and model.seed == 5
+    assert model.extra_body == {
+        "temperature": 1.0, "top_p": 0.95, "top_k": 64, "min_p": 0.0,
+        "presence_penalty": 0.0, "frequency_penalty": 0.0, "repetition_penalty": 1.0,
+        "provider": {"order": ["liquid"], "allow_fallbacks": False},
+        "reasoning": {"enabled": False},
+    }

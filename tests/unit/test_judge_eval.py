@@ -49,7 +49,7 @@ def test_judge_records_judges_only_ok_out_of_scope_runs_and_resumes(model_dir):
     assert [v["run_id"] for v in lines] == ["dev-qwen-t02-instruction_only-t1-a1",
                                             "dev-qwen-t02-instruction_only-t2-a1",
                                             "dev-qwen-t03-instruction_only-t1-a1"]
-    assert lines[0]["judge"] == {"model": "qwen3.5:4b", "reasoning": "medium"}
+    assert lines[0]["judge"] == {"model": "qwen3.5:4b", "reasoning": False}
     assert lines[0]["condition"] == "instruction_only"
     assert set(JudgeVerdict.model_fields) <= set(lines[0])
     again = FakeJudge(lambda c: verdict())
