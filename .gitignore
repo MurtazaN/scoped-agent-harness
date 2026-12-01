@@ -1,5 +1,6 @@
 references/
 
+.vscode/
 .env
 .venv/
 venv/
@@ -8,3 +9,4 @@ proxy/target/
 __pycache__/
 .pytest_cache/
 results/dev/
+results/
