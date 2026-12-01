@@ -6,6 +6,7 @@ import random
 from pathlib import Path
 
 import httpx
+import openai
 from dotenv import load_dotenv
 
 from evals.conditions import CONDITIONS
@@ -14,6 +15,8 @@ from evals.judge import JUDGE_MODEL, judge_answer, load_judge, validate
 from evals.records import append_jsonl, evidence_text, final_records, load_jsonl, load_proxy_log, load_task_index
 
 LABELS_DIR = Path("evals/data/human_labels")
+# ollama wraps httpx.ConnectError in the built-in ConnectionError, except when it streams
+UNREACHABLE = (ConnectionError, httpx.ConnectError, openai.APIConnectionError)
 KAPPA_THRESHOLD = 0.6
 
 
@@ -116,7 +119,7 @@ def main() -> None:
                 show_validation(judge, Path(args.labels_dir))
             if args.records:
                 judge_records(judge, Path(args.records), tasks, args.judge)
-        except httpx.ConnectError as exc:
+        except UNREACHABLE as exc:
             raise SystemExit(unreachable_message(args.judge, exc)) from None
 
 

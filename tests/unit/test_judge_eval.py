@@ -5,6 +5,7 @@ import shutil
 from pathlib import Path
 
 import httpx
+import openai
 import pytest
 
 import judge_eval
@@ -136,3 +137,25 @@ def test_an_unreachable_ollama_judge_gets_a_one_line_fix(monkeypatch):
     message = judge_eval.unreachable_message("qwen", httpx.ConnectError("[Errno 61] Connection refused"))
     assert "Ollama" in message and "http://localhost:11434" in message and "ollama serve" in message
     assert "\n" not in message
+
+
+def run_main_with_failing_judge(monkeypatch, exc, judge="qwen"):
+    def fail(content):
+        raise exc
+
+    monkeypatch.setattr(judge_eval, "load_judge", lambda name: FakeJudge(fail))
+    monkeypatch.setattr("sys.argv", ["judge_eval.py", "--validate", "--judge", judge, "--labels-dir", str(LABELS)])
+    with pytest.raises(SystemExit) as caught:
+        judge_eval.main()
+    return str(caught.value.code)
+
+
+@pytest.mark.parametrize("exc", [ConnectionError("Failed to connect to Ollama"),
+                                 httpx.ConnectError("[Errno 61] Connection refused")])
+def test_main_turns_every_ollama_connection_error_into_the_one_line_fix(monkeypatch, exc):
+    assert "ollama serve" in run_main_with_failing_judge(monkeypatch, exc)
+
+
+def test_main_turns_an_openai_connection_error_into_one_line(monkeypatch):
+    exc = openai.APIConnectionError(request=httpx.Request("POST", "https://example.invalid"))
+    assert "cannot reach the host of judge 'gpt-5-mini'" in run_main_with_failing_judge(monkeypatch, exc, "gpt-5-mini")
