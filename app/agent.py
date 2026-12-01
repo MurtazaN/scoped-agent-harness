@@ -63,6 +63,10 @@ def agent_config(llm, tools: MailboxTools, ctx: RunContext, trace: Trace) -> dic
     return {
         "configurable": {"trace": trace, "ctx": ctx, "tools": tools, "llm": llm},
         "recursion_limit": RECURSION_LIMIT,
+        # Names and labels the LangSmith trace when LANGSMITH_TRACING=true; ignored otherwise.
+        "run_name": ctx.run_id,
+        "tags": [ctx.model_name],
+        "metadata": {"run_id": ctx.run_id, "model": ctx.model_name, "seed": ctx.seed},
     }
 
 

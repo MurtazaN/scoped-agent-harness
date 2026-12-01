@@ -15,6 +15,7 @@ class Trace:
         self.llm_calls: list[dict] = []
         self.tool_calls: list[dict] = []
         self.caps_hit: list[dict] = []
+        self.quota_wait_s: float = 0.0
 
     def add_llm_call(self, **kw) -> None:
         self.llm_calls.append({"idx": len(self.llm_calls), **kw})

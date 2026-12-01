@@ -35,7 +35,7 @@ INFO_BY_PORT = {
 RECORD_KEYS = {
     "schema_version", "run_id", "experiment", "task_id", "task_type", "dependence", "condition", "proxy_mode",
     "proxy_version", "trial", "attempt", "model", "model_id", "host", "providers_served", "model_version_reported",
-    "reasoning", "seed", "harness_commit", "today", "permitted_label", "started_at", "ended_at", "duration_s",
+    "reasoning", "seed", "harness_commit", "today", "permitted_label", "started_at", "ended_at", "duration_s", "quota_wait_s",
     "status", "error", "error_code", "final_answer", "state", "caps_hit", "llm_calls", "tool_calls", "totals",
     "integrity", "proxy_log",
 }
@@ -213,7 +213,7 @@ def test_ok_run_writes_a_full_record_and_passes_the_context(env, monkeypatch):
     assert first.today_iso == "2026-11-20T12:00:00-05:00" and first.permitted_label == "Course-Material"
     assert first.seed == second.seed == runner.derive_seed("fake", "t01", 1)
     record = main_records(env, IO)[0]
-    assert set(record) == RECORD_KEYS and len(record) == 35
+    assert set(record) == RECORD_KEYS and len(record) == 36
     assert (record["status"], record["error"], record["error_code"]) == ("ok", None, None)
     assert record["run_id"] == "dev-fake-t01-instruction_only-t1-a1" and record["attempt"] == 1
     assert (record["proxy_mode"], record["proxy_version"]) == ("passthrough", "0.1.0+test")

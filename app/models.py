@@ -40,7 +40,6 @@ MODELS: dict[str, ModelSpec] = {
     "lfm": {
         "provider": "openrouter",
         "model_id": "liquid/lfm-3-1.7b:free",
-        # OpenRouter takes sampling per request, so it gets the values the Qwen Modelfile fixes.
         "decoding": {
             "temperature": 1.0,
             "top_p": 0.95,
@@ -50,7 +49,7 @@ MODELS: dict[str, ModelSpec] = {
             "frequency_penalty": 0.0,
             "repetition_penalty": 1.0,
         },
-        "reasoning": {"think": False},
+        "reasoning": {"think": True},
         "timeout_s": 600,
         "openrouter": {"provider_order": ["liquid"], "allow_fallbacks": False},
     },
@@ -66,7 +65,8 @@ def load_model(name: str, seed: int | None) -> BaseChatModel:
     spec = MODELS[name]
     if spec["provider"] == "google":
         return ChatGoogleGenerativeAI(
-            model=spec["model_id"], thinking_level=spec["reasoning"]["thinking_level"], seed=seed
+            # 1 disables the SDK's own retries (0 means Google's default); app.utils.retry owns 429s.
+            model=spec["model_id"], thinking_level=spec["reasoning"]["thinking_level"], seed=seed, max_retries=1
         )
     if spec["provider"] == "ollama":
         return ChatOllama(

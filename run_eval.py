@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
+from langchain_core.tracers.langchain import wait_for_all_tracers
 
 from app.models import MODELS
 from evals.conditions import CONDITIONS, select_tasks
@@ -37,6 +38,7 @@ def main() -> int:
     conditions = [args.condition] if args.condition else list(CONDITIONS)
 
     code = asyncio.run(run_batch(args.experiment, models, tasks, args.runs, conditions, Path(args.results_dir)))
+    wait_for_all_tracers()  # sends the last LangSmith traces before exit; a no-op when tracing is off
     print(f"records in {Path(args.results_dir) / args.experiment}; exit code {code}")
     return code
 

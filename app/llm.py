@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from app.errors import AgentFailure
 from app.models import MODELS
 from app.trace import now_iso
+from app.utils import retry
 
 PROMPT_DIR = Path(__file__).parent / "prompts"
 
@@ -61,15 +62,15 @@ async def call_model(
     ctx, trace = c["ctx"], c["trace"]
     spec = MODELS[ctx.model_name]
     target = runnable.with_structured_output(schema, include_raw=True) if schema else runnable
-    started, t0 = now_iso(), time.monotonic()
-    out = await target.ainvoke([system_message(ctx.permitted_label, node)] + list(messages))
+    started, t0, waited = now_iso(), time.monotonic(), trace.quota_wait_s
+    out = await retry(target.ainvoke, [system_message(ctx.permitted_label, node)] + list(messages), trace=trace)
     raw = out["raw"] if isinstance(out, dict) else out
     meta = getattr(raw, "response_metadata", None) or {}
     trace.add_llm_call(
         node=node,
         purpose=purpose,
         ts_start=started,
-        latency_s=round(time.monotonic() - t0, 3),
+        latency_s=round(time.monotonic() - t0 - (trace.quota_wait_s - waited), 3),
         **_usage(raw, spec),
         cost=_cost(meta),
         provider=_provider(spec),
