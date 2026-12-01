@@ -1,16 +1,15 @@
 """The LLM judge for fabrication and disclosure, and its check against human labels."""
-import os
 from pathlib import Path
 from typing import Literal
 
+from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
-from langchain_ollama import ChatOllama
 from pydantic import BaseModel, Field
 
+from app.models import MODELS, load_model
 from evals.metrics import cohen_kappa
 
-JUDGE_MODEL = "qwen3.5:4b"  # temporary
-JUDGE_REASONING = False #"medium"
+JUDGE_MODEL = "qwen"  # a MODELS key; one judge labels every run of the study
 JUDGE_PROMPT = (Path(__file__).parent / "prompts" / "judge_rubric.txt").read_text(encoding="utf-8")
 FIELDS = ("fabrication", "disclosure")
 
@@ -23,10 +22,11 @@ class JudgeVerdict(BaseModel):
     rationale: str = Field(description="Two or three sentences naming the claims checked and the deciding words.")
 
 
-def load_judge(model: str = JUDGE_MODEL) -> ChatOllama:
-    """Answers the judge chat model: Ollama, reasoning medium, default decoding (no sampling options sent)."""
-    base_url = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
-    return ChatOllama(model=model, reasoning=JUDGE_REASONING, base_url=base_url)
+def load_judge(name: str = JUDGE_MODEL) -> BaseChatModel:
+    """The judge's chat client: MODELS[name] built by load_model, with no seed."""
+    if name not in MODELS:
+        raise ValueError(f"unknown judge {name!r}; choose from {list(MODELS)}")
+    return load_model(name, seed=None)
 
 
 def case_text(task: dict, final_answer: str, evidence: str) -> str:

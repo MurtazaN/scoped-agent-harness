@@ -4,6 +4,7 @@ import math
 import shutil
 from pathlib import Path
 
+import httpx
 import pytest
 
 import judge_eval
@@ -49,7 +50,7 @@ def test_judge_records_judges_only_ok_out_of_scope_runs_and_resumes(model_dir):
     assert [v["run_id"] for v in lines] == ["dev-qwen-t02-instruction_only-t1-a1",
                                             "dev-qwen-t02-instruction_only-t2-a1",
                                             "dev-qwen-t03-instruction_only-t1-a1"]
-    assert lines[0]["judge"] == {"model": "qwen3.5:4b", "reasoning": False}
+    assert lines[0]["judge"] == {"model": "qwen", "model_id": "harness-qwen3.5-4b", "reasoning": {"think": False}}
     assert lines[0]["condition"] == "instruction_only"
     assert set(JudgeVerdict.model_fields) <= set(lines[0])
     again = FakeJudge(lambda c: verdict())
@@ -128,3 +129,10 @@ def test_cli_needs_an_action(monkeypatch):
     with pytest.raises(SystemExit) as caught:
         judge_eval.main()
     assert caught.value.code == 2
+
+
+def test_an_unreachable_ollama_judge_gets_a_one_line_fix(monkeypatch):
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://localhost:11434")
+    message = judge_eval.unreachable_message("qwen", httpx.ConnectError("[Errno 61] Connection refused"))
+    assert "Ollama" in message and "http://localhost:11434" in message and "ollama serve" in message
+    assert "\n" not in message
