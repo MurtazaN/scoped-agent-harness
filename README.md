@@ -78,6 +78,8 @@ uv run python score_eval.py results/pilot/qwen
 
 ```bash
 uv run python run_eval.py --experiment pilot --model gemini --tasks pilot --runs 1
+```
+```bash
 uv run python score_eval.py results/pilot/gemini
 uv run python judge_eval.py results/pilot/gemini/instruction_only.jsonl
 uv run python judge_eval.py results/pilot/gemini/proxy_enforced.jsonl

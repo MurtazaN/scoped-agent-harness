@@ -84,3 +84,19 @@ def test_other_errors_pass_through_untouched(slept):
     with pytest.raises(KeyError):
         asyncio.run(utils.retry(scripted(KeyError("x"))))
     assert slept == []
+
+
+def gemini_503() -> errors.ServerError:
+    body = {"error": {"code": 503, "status": "UNAVAILABLE", "message": "This model is currently experiencing high demand."}}
+    return errors.ServerError(503, body)
+
+
+def test_overloaded_server_is_retried_on_the_backoff(slept):
+    out = asyncio.run(utils.retry(scripted(gemini_503(), gemini_503(), "ok")))
+    assert out == "ok" and slept == [15, 30]
+
+
+def test_still_overloaded_after_every_try_is_provider_error(slept):
+    with pytest.raises(InfraError) as info:
+        asyncio.run(utils.retry(scripted(*[gemini_503()] * utils.RATE_TRIES)))
+    assert info.value.code == "provider_error" and len(slept) == utils.RATE_TRIES - 1

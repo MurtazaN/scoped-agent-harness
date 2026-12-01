@@ -31,3 +31,9 @@ def test_qwen_client_sends_only_the_seed_and_the_think_switch():
     params = model._chat_params([HumanMessage("hi")])
     assert params["options"] == {"seed": 123}
     assert params["think"] is False
+
+
+def test_gemini_seed_is_folded_into_int32(monkeypatch):
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
+    assert load_model("gemini", 2895813734).seed == 2895813734 & 0x7FFFFFFF
+    assert load_model("gemini", 123).seed == 123

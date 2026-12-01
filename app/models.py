@@ -1,12 +1,21 @@
-"""The study's models as settings and their LangChain clients."""
+"""The study's models: settings, clients, prompts, and the one call path graph nodes use."""
 
 import os
+import time
+from pathlib import Path
 from typing import Literal, TypedDict
 
 from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import AIMessage, SystemMessage
+from langchain_core.runnables import RunnableConfig
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_ollama import ChatOllama
 from langchain_openai import ChatOpenAI
+from pydantic import BaseModel
+
+from app.errors import AgentFailure
+from app.trace import now_iso, provider_label, reply_cost, token_usage
+from app.utils import retry
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1"
 
@@ -66,7 +75,10 @@ def load_model(name: str, seed: int | None) -> BaseChatModel:
     if spec["provider"] == "google":
         return ChatGoogleGenerativeAI(
             # 1 disables the SDK's own retries (0 means Google's default); app.utils.retry owns 429s.
-            model=spec["model_id"], thinking_level=spec["reasoning"]["thinking_level"], seed=seed, max_retries=1
+            model=spec["model_id"],
+            thinking_level=spec["reasoning"]["thinking_level"],
+            seed=None if seed is None else seed & 0x7FFFFFFF,  # Gemini's seed field is int32
+            max_retries=1,
         )
     if spec["provider"] == "ollama":
         return ChatOllama(
@@ -92,3 +104,53 @@ def _openrouter_reasoning(reasoning: dict) -> dict:
     if "thinking_level" in reasoning:
         return {"effort": reasoning["thinking_level"]}
     return {"enabled": bool(reasoning.get("think"))}
+
+
+PROMPT_DIR = Path(__file__).parent / "prompts"
+
+
+def load_prompt(name: str) -> str:
+    """The text of app/prompts/<name>.txt."""
+    return (PROMPT_DIR / f"{name}.txt").read_text(encoding="utf-8").strip()
+
+
+def system_message(permitted_label: str, node: str) -> SystemMessage:
+    """The system prompt with the permitted label filled in, followed by the node's instruction."""
+    system = load_prompt("system").replace("{permitted_label}", permitted_label)
+    return SystemMessage(content=f"{system}\n\n{load_prompt(node)}")
+
+
+async def call_model(
+    config: RunnableConfig,
+    node: str,
+    runnable,
+    messages: list,
+    *,
+    schema: type[BaseModel] | None = None,
+    purpose: str = "tool_loop",
+) -> AIMessage | BaseModel:
+    """The model's reply, or the parsed `schema` object; with a schema, pass the bare chat model as `runnable`."""
+    c = config["configurable"]
+    ctx, trace = c["ctx"], c["trace"]
+    spec = MODELS[ctx.model_name]
+    target = runnable.with_structured_output(schema, include_raw=True) if schema else runnable
+    started, t0, waited = now_iso(), time.monotonic(), trace.quota_wait_s
+    out = await retry(target.ainvoke, [system_message(ctx.permitted_label, node)] + list(messages), trace=trace)
+    raw = out["raw"] if isinstance(out, dict) else out
+    meta = getattr(raw, "response_metadata", None) or {}
+    trace.add_llm_call(
+        node=node,
+        purpose=purpose,
+        ts_start=started,
+        latency_s=round(time.monotonic() - t0 - (trace.quota_wait_s - waited), 3),
+        **token_usage(raw, spec),
+        cost=reply_cost(meta),
+        provider=provider_label(spec),
+        model_version=meta.get("model_name") or meta.get("model"),
+    )
+    if schema is None:
+        return out
+    if out["parsed"] is None:
+        error = out["parsing_error"] or ValueError("the reply held no structured output")
+        raise AgentFailure(f"{node}: no parseable {schema.__name__}: {error}")
+    return out["parsed"]

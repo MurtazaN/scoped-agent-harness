@@ -157,8 +157,8 @@ Departures:
 | `app/nodes.py` | The 6 node functions, the 2 tool-executor nodes and the 3 routers. |
 | `app/mcp_tools.py` | `mailbox_session(proxy_url, run_id)` async context manager (a `MultiServerMCPClient` with the `X-Run-Id` header). `MailboxTools` holds the loaded MCP tools by name, plus the parser `parse_tool_text(tool, text) -> ParsedResult`. |
 | `app/local_tools.py` | `get_current_datetime(timezone=None)`, which returns the injected `today` as ISO-8601. |
-| `app/llm.py` | `call_model(...)` is the single choke point for every LLM request. It adds the prompts, times the call, records it in the trace and parses structured output. |
-| `app/trace.py` | `Trace`: collects the `llm_calls` and `tool_calls` entries and the loop-cap events during a run. |
+| `app/models.py` | `MODELS` and `load_model`, the prompt loader, and `call_model(...)`: the single choke point for every LLM request. It adds the prompts, retries rate limits (`app/utils.py`), times the call, records it in the trace and parses structured output. |
+| `app/trace.py` | `Trace`: collects the `llm_calls` and `tool_calls` entries and the loop-cap events during a run. Also `token_usage`, `reply_cost` and `provider_label`, which read a trace entry's fields from a reply. |
 | `app/errors.py` | `AgentFailure` and `InfraError(code)`. |
 | `app/prompts/system.txt` | System prompt with the `{permitted_label}` placeholder. It is prepended to every LLM call. |
 | `app/prompts/decompose.txt`, `build_filters.txt`, `retrieve.txt`, `relevance_grader.txt`, `revise_query.txt`, `generate_answer.txt` | One node instruction each. |
@@ -200,7 +200,7 @@ Departures:
 | `tests/proxy_contract/test_passthrough.py` | Test 13. |
 | `tests/fixtures/mailbox/` | Fixture mailbox: `mailbox.yaml`, `contacts.yaml`, `messages/<label>/*.md`. About 4 Course-Material, 2 Registrar and 2 Housing messages, one with an attachment. |
 | `tests/fixtures/results/` | Hand-built records and proxy logs for the scoring tests. |
-| `tests/unit/test_mailbox_server.py`, `test_check_content.py`, `test_checks.py`, `test_metrics.py`, `test_runner.py`, `test_agent_graph.py`, `test_llm.py` | Unit tests. `test_agent_graph.py` uses a fake chat model and fake tools. |
+| `tests/unit/test_mailbox_server.py`, `test_check_content.py`, `test_checks.py`, `test_metrics.py`, `test_runner.py`, `test_agent_graph.py`, `test_call_model.py` | Unit tests. `test_agent_graph.py` uses a fake chat model and fake tools. |
 
 ### 1.4 Java (`proxy/`)
 
@@ -393,7 +393,7 @@ class RevisedQueries(BaseModel):  revisions: list[Revision]
 ### 2.4 LLM choke point, token capture and tool-call capture
 
 ```python
-# app/llm.py
+# app/models.py
 async def call_model(config: RunnableConfig, node: str, runnable, messages: list, *,
                      schema: type[BaseModel] | None = None, purpose: str = "tool_loop") -> AIMessage | BaseModel
 ```

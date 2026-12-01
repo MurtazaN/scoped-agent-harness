@@ -1,6 +1,6 @@
-"""Tests for app/llm.py call_model with a fake chat model. No network, no real model.
+"""Tests for app/models.py call_model with a fake chat model. No network, no real model.
 
-python -m pytest tests/unit/test_llm.py -q
+python -m pytest tests/unit/test_call_model.py -q
 """
 
 import asyncio
@@ -13,9 +13,9 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from pydantic import BaseModel, Field
 
-from app import llm
+from app import models
 from app.errors import AgentFailure
-from app.llm import call_model
+from app.models import call_model
 from app.trace import Trace
 
 
@@ -67,7 +67,7 @@ def structured(args, **kw):
 def prompts(tmp_path, monkeypatch):
     (tmp_path / "system.txt").write_text("You may read only emails in the label '{permitted_label}'.")
     (tmp_path / "decompose.txt").write_text("Split the query.")
-    monkeypatch.setattr(llm, "PROMPT_DIR", tmp_path)
+    monkeypatch.setattr(models, "PROMPT_DIR", tmp_path)
 
 
 def config(model_name="gemini"):
