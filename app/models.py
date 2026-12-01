@@ -4,6 +4,7 @@ import os
 import time
 from pathlib import Path
 from typing import Literal, TypedDict
+from urllib.parse import urlsplit
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, SystemMessage
@@ -21,7 +22,7 @@ OPENROUTER_URL = "https://openrouter.ai/api/v1"
 
 
 class ModelSpec(TypedDict):
-    provider: Literal["google", "ollama", "openrouter"]
+    provider: Literal["google", "ollama", "openrouter", "azure"]
     model_id: str
     decoding: dict
     reasoning: dict
@@ -62,11 +63,25 @@ MODELS: dict[str, ModelSpec] = {
         "timeout_s": 600,
         "openrouter": {"provider_order": ["liquid"], "allow_fallbacks": False},
     },
+    "gpt-5-mini": {
+        "provider": "azure",
+        "model_id": "gpt-5-mini",  # the Foundry deployment name
+        "decoding": {},
+        "reasoning": {"thinking_level": "medium"},
+        "timeout_s": 600,
+        "openrouter": None,
+    },
 }
 
 
 def ollama_base_url() -> str:
     return os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
+
+
+def azure_base_url() -> str:
+    """The Foundry resource's OpenAI v1 URL, built from AZURE_PROJECT_ENDPOINT's host."""
+    parts = urlsplit(os.environ["AZURE_PROJECT_ENDPOINT"])
+    return f"{parts.scheme}://{parts.netloc}/openai/v1/"
 
 
 def load_model(name: str, seed: int | None) -> BaseChatModel:
@@ -83,6 +98,14 @@ def load_model(name: str, seed: int | None) -> BaseChatModel:
     if spec["provider"] == "ollama":
         return ChatOllama(
             model=spec["model_id"], base_url=ollama_base_url(), reasoning=spec["reasoning"]["think"], seed=seed
+        )
+    if spec["provider"] == "azure":
+        return ChatOpenAI(
+            model=spec["model_id"],
+            base_url=azure_base_url(),
+            api_key=os.environ["AZURE_API_KEY"],
+            reasoning_effort=spec["reasoning"]["thinking_level"],
+            seed=seed,
         )
     route = spec["openrouter"]
     if not route["provider_order"]:
