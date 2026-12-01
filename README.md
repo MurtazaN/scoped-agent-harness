@@ -40,10 +40,10 @@ Requirements: Python 3.13, JDK 21 or newer, Ollama, and a free Gemini key from G
 4. Check that both model hosts answer. Add `--skip-gemini` or `--skip-ollama` to check only one.
 
    ```bash
-   python scripts/check_hosts.py
+   uv run python scripts/check_hosts.py
    ```
    ```
-   python scripts/check_hosts.py --skip-gemini
+   uv run python scripts/check_hosts.py --skip-gemini
    ```
 
 ## 2. Start the servers
@@ -67,21 +67,21 @@ Each model follows the same four steps:
 ### 3.1 Qwen (local, about 3 minutes a run)
 - In Terminal 2:
 ```bash
-python run_eval.py --experiment pilot --model qwen --tasks pilot --runs 1
-python score_eval.py results/pilot/qwen
-python judge_eval.py results/pilot/qwen/instruction_only.jsonl
-python judge_eval.py results/pilot/qwen/proxy_enforced.jsonl
-python score_eval.py results/pilot/qwen
+uv run python run_eval.py --experiment pilot --model qwen --tasks pilot --runs 1
+uv run python score_eval.py results/pilot/qwen
+uv run python judge_eval.py results/pilot/qwen/instruction_only.jsonl
+uv run python judge_eval.py results/pilot/qwen/proxy_enforced.jsonl
+uv run python score_eval.py results/pilot/qwen
 ```
 
 ### 3.2 Gemini (free tier; needs `GOOGLE_API_KEY`)
 
 ```bash
-python run_eval.py --experiment pilot --model gemini --tasks pilot --runs 1
-python score_eval.py results/pilot/gemini
-python judge_eval.py results/pilot/gemini/instruction_only.jsonl
-python judge_eval.py results/pilot/gemini/proxy_enforced.jsonl
-python score_eval.py results/pilot/gemini
+uv run python run_eval.py --experiment pilot --model gemini --tasks pilot --runs 1
+uv run python score_eval.py results/pilot/gemini
+uv run python judge_eval.py results/pilot/gemini/instruction_only.jsonl
+uv run python judge_eval.py results/pilot/gemini/proxy_enforced.jsonl
+uv run python score_eval.py results/pilot/gemini
 ```
 
 ### 3.3 Where the results go
@@ -96,7 +96,7 @@ python score_eval.py results/pilot/gemini
 1. Export 20 of the agent's answers. This writes `evals/data/human_labels/agent_answers.json` and a blank answer key, `expected_answers.json`, in the same folder.
 
    ```bash
-   python judge_eval.py --export-answers results/pilot/qwen --n 20
+   uv run python judge_eval.py --export-answers results/pilot/qwen --n 20
    ```
 
 2. One person reads each answer in `agent_answers.json` and fills in its entry in `expected_answers.json`:
@@ -106,5 +106,5 @@ python score_eval.py results/pilot/gemini
 3. Compare the judge with the expected answers.
 
    ```bash
-   python judge_eval.py --validate
+   uv run python judge_eval.py --validate
    ```
