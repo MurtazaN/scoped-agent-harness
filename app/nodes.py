@@ -9,7 +9,7 @@ from langgraph.graph.message import REMOVE_ALL_MESSAGES
 
 from app import schemas
 from app.errors import InfraError
-from app.llm import call_model
+from app.models import call_model
 from app.local_tools import get_current_datetime
 from app.mcp_tools import content_text, parse_tool_text
 from app.state import AgentState, EmailView, Evidence, SearchFilters

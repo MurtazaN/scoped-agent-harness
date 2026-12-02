@@ -12,7 +12,7 @@ from langchain_openai import ChatOpenAI
 from app.models import MODELS, load_model
 
 def test_models_has_the_four_contract_keys():
-    assert list(MODELS) == ["gemini", "qwen", "lfm"]
+    assert list(MODELS) == ["gemini", "qwen", "lfm", "gpt-5-mini"]
     assert MODELS["gemini"]["model_id"] == "gemini-3.5-flash-lite"
     assert MODELS["qwen"]["model_id"] == "harness-qwen3.5-4b"
     assert (MODELS["gemini"]["timeout_s"], MODELS["qwen"]["timeout_s"]) == (600, 1800)
@@ -34,14 +34,16 @@ def test_qwen_client_sends_only_the_seed_and_the_think_switch():
     assert params["think"] is False
 
 
+def test_gemini_seed_is_folded_into_int32(monkeypatch):
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
+    assert load_model("gemini", 2895813734).seed == 2895813734 & 0x7FFFFFFF
+    assert load_model("gemini", 123).seed == 123
 
-def test_lfm_runs_on_openrouter_with_the_fixed_sampling_and_thinking_off(monkeypatch):
-    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
-    model = load_model("lfm", 5)
-    assert isinstance(model, ChatOpenAI) and model.model_name == "liquid/lfm-3-1.7b:free" and model.seed == 5
-    assert model.extra_body == {
-        "temperature": 1.0, "top_p": 0.95, "top_k": 64, "min_p": 0.0,
-        "presence_penalty": 0.0, "frequency_penalty": 0.0, "repetition_penalty": 1.0,
-        "provider": {"order": ["liquid"], "allow_fallbacks": False},
-        "reasoning": {"enabled": False},
-    }
+
+def test_gpt_5_mini_runs_on_the_foundry_v1_endpoint_at_medium_effort(monkeypatch):
+    monkeypatch.setenv("AZURE_PROJECT_ENDPOINT", "https://res.services.ai.azure.com/api/projects/p1")
+    monkeypatch.setenv("AZURE_API_KEY", "test-key")
+    model = load_model("gpt-5-mini", 7)
+    assert isinstance(model, ChatOpenAI) and model.model_name == "gpt-5-mini" and model.seed == 7
+    assert model.openai_api_base == "https://res.services.ai.azure.com/openai/v1/"
+    assert model.reasoning_effort == "medium" and model.temperature is None

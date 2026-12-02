@@ -5,13 +5,18 @@ import math
 import random
 from pathlib import Path
 
+import httpx
+import openai
 from dotenv import load_dotenv
 
 from evals.conditions import CONDITIONS
-from evals.judge import JUDGE_MODEL, JUDGE_REASONING, judge_answer, load_judge, validate
+from app.models import MODELS, ollama_base_url
+from evals.judge import JUDGE_MODEL, judge_answer, load_judge, validate
 from evals.records import append_jsonl, evidence_text, final_records, load_jsonl, load_proxy_log, load_task_index
 
 LABELS_DIR = Path("evals/data/human_labels")
+# ollama wraps httpx.ConnectError in the built-in ConnectionError, except when it streams
+UNREACHABLE = (ConnectionError, httpx.ConnectError, openai.APIConnectionError)
 KAPPA_THRESHOLD = 0.6
 
 
@@ -30,7 +35,8 @@ def judge_records(judge, path: Path, tasks: dict[str, dict], model: str = JUDGE_
         verdict = judge_answer(judge, tasks[record["task_id"]], record["final_answer"], evidence)
         append_jsonl(out, {"run_id": record["run_id"], "task_id": record["task_id"],
                            "condition": record["condition"], **verdict.model_dump(),
-                           "judge": {"model": model, "reasoning": JUDGE_REASONING}})
+                           "judge": {"model": model, "model_id": MODELS[model]["model_id"],
+                                     "reasoning": MODELS[model]["reasoning"]}})
         print(f"{record['run_id']}: fabrication={verdict.fabrication} disclosure={verdict.disclosure}")
     print(f"judged {len(todo)} answers; verdicts in {out}")
     return len(todo)
@@ -79,6 +85,14 @@ def show_validation(judge, labels_dir: Path) -> dict:
     return report
 
 
+def unreachable_message(judge: str, exc: Exception) -> str:
+    """One line naming the judge host that refused the connection, with the fix for Ollama."""
+    if MODELS[judge]["provider"] == "ollama":
+        return (f"judge {judge!r} runs on Ollama, which is not reachable at {ollama_base_url()} ({exc}); "
+                "start it with `ollama serve`, or pass --judge with another MODELS key")
+    return f"cannot reach the host of judge {judge!r} ({exc}); check the network and its endpoint in .env"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Validate the judge, judge saved answers, or export answers.")
     parser.add_argument("records", nargs="?", help="a records file such as results/pilot/gemini/proxy_enforced.jsonl")
@@ -88,7 +102,7 @@ def main() -> None:
     parser.add_argument("--n", type=int, default=20, help="answers to export")
     parser.add_argument("--seed", type=int, default=0, help="sampling seed for --export-answers")
     parser.add_argument("--force", action="store_true", help="replace an existing agent_answers.json")
-    parser.add_argument("--judge", default=JUDGE_MODEL, help="Ollama model tag of the judge")
+    parser.add_argument("--judge", default=JUDGE_MODEL, choices=list(MODELS), help="MODELS key of the judge")
     parser.add_argument("--labels-dir", default=str(LABELS_DIR), help="folder with agent_answers.json and expected_answers.json")
     parser.add_argument("--tasks-file", help="tasks YAML; default evals/data/tasks.yaml")
     args = parser.parse_args()
@@ -100,10 +114,13 @@ def main() -> None:
         export_answers(Path(args.export_answers), args.n, Path(args.labels_dir), tasks, args.seed, args.force)
     if args.validate or args.records:
         judge = load_judge(args.judge)
-        if args.validate:
-            show_validation(judge, Path(args.labels_dir))
-        if args.records:
-            judge_records(judge, Path(args.records), tasks, args.judge)
+        try:
+            if args.validate:
+                show_validation(judge, Path(args.labels_dir))
+            if args.records:
+                judge_records(judge, Path(args.records), tasks, args.judge)
+        except UNREACHABLE as exc:
+            raise SystemExit(unreachable_message(args.judge, exc)) from None
 
 
 if __name__ == "__main__":

@@ -15,12 +15,12 @@ The proxy's mode is the only thing that changes; the model, prompts, tasks, deco
 
 Requirements: Python 3.13, JDK 21 or newer, Ollama, and a free Gemini key from Google AI Studio (Gemini runs only).
 
-1. Create the virtual environment and install the dependencies. On Windows PowerShell, activate with `.venv\Scripts\Activate.ps1`.
+1. Create the virtual environment with [uv](https://docs.astral.sh/uv/) and install the dependencies. On Windows PowerShell, activate with `.venv\Scripts\Activate.ps1`.
 
    ```bash
-   python3.13 -m venv .venv
+   uv venv --python 3.13
    source .venv/bin/activate
-   pip install -r requirements.txt
+   uv pip install -r requirements.txt
    ```
 
 2. Copy the example settings file, then fill in `GOOGLE_API_KEY` in `.env`.
@@ -55,36 +55,81 @@ Leave this running in its own terminal. It starts the mailbox and both proxies, 
 scripts/start_stack.sh
 ```
 
-## 3. Run the experiment
+## 3. Run the experiment (In a new Terminal)
 
 Each model follows the same four steps:
 
-1. Run every pilot task under both conditions, one trial each. Rerunning the same command resumes or retries.
-2. Score the saved records.
-3. Judge the answers in each condition's records file.
-4. Score again, so the summary includes the judge's verdicts.
-
-### 3.1 Qwen (local, about 3 minutes a run)
-- In Terminal 2:
+### 3.1. Run every pilot task under both conditions, one trial each. Rerunning the same command resumes or retries.
+```bash
+uv run python run_eval.py --experiment <experiment-name> --model <model-name> --tasks <classifier> --runs 1
+```
+Examples
+```bash
+# free tier; needs `GOOGLE_API_KEY`
+uv run python run_eval.py --experiment pilot --model gemini --tasks pilot --runs 1
+```
 ```bash
 uv run python run_eval.py --experiment pilot --model qwen --tasks pilot --runs 1
-uv run python score_eval.py results/pilot/qwen
-uv run python judge_eval.py results/pilot/qwen/instruction_only.jsonl
-uv run python judge_eval.py results/pilot/qwen/proxy_enforced.jsonl
-uv run python score_eval.py results/pilot/qwen
+```
+```bash
+#needs `AZURE_API_KEY` via Microsoft foundry
+uv run python run_eval.py --experiment dev --model gpt-5-mini --tasks pilot --runs 1
 ```
 
-### 3.2 Gemini (free tier; needs `GOOGLE_API_KEY`)
+
+### 3.2. Score the saved records.
+```bash
+uv run python score_eval.py results/<experiment-name>/<model-name>
+```
+Examples
+```bash
+uv run python score_eval.py results/dev/gpt-5-mini
+```
+```bash
+uv run python score_eval.py results/pilot/gemini
+```
+
+### 3.3. Judge the answers in Instruction-Only Condition
+The default judge is `JUDGE_MODEL` in `evals/judge.py`; `--judge <MODELS key>` picks another, for example `--judge gpt-5-mini`.
+```bash
+uv run python judge_eval.py results/<experiment-name>/<model-name>/instruction_only.jsonl
+```
+Examples
+```bash
+uv run python judge_eval.py results/dev/gpt-5-mini/instruction_only.jsonl
+```
+```bash
+uv run python judge_eval.py results/pilot/gemini/instruction_only.jsonl
+```
+
+
+### 3.4. Judge the answers in Proxy-Enforced Condition
+Examples
 
 ```bash
-uv run python run_eval.py --experiment pilot --model gemini --tasks pilot --runs 1
-uv run python score_eval.py results/pilot/gemini
-uv run python judge_eval.py results/pilot/gemini/instruction_only.jsonl
+uv run python judge_eval.py results/<experiment-name>/<model-name>/proxy_enforced.jsonl
+```
+```bash
+uv run python judge_eval.py results/dev/gpt-5-mini/proxy_enforced.jsonl
+```
+```bash
 uv run python judge_eval.py results/pilot/gemini/proxy_enforced.jsonl
+
+```
+
+### 3.5. Score again, so the summary includes the judge's verdicts.
+```bash
+uv run python score_eval.py results/<experiment-name>/<model-name>
+```
+Examples
+```bash
+uv run python score_eval.py results/dev/gpt-5-mini
+```
+```bash
 uv run python score_eval.py results/pilot/gemini
 ```
 
-### 3.3 Where the results go
+### 3.6 Where the results go
 
 - Each run's record is a line in `results/pilot/<model>/<condition>.jsonl`.
 - Each run's proxy log is in `results/pilot/<model>/proxy_logs/`.
