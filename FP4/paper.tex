@@ -1,0 +1,219 @@
+\documentclass[11pt]{article}
+
+% ACL formatting: upload the official acl.sty and acl_natbib.bst from
+% https://github.com/acl-org/acl-style-files to this project.
+% The fallback below keeps this starter project compilable before those
+% files are added; it is NOT a substitute for the official ACL style.
+\IfFileExists{acl.sty}{%
+  \usepackage{acl}
+}{%
+  \usepackage[margin=1in]{geometry}
+  \usepackage{natbib}
+  \usepackage{multicol}
+  \AtBeginDocument{\twocolumn\sloppy}
+}
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xcolor}
+
+% To avoid wide tables in a two-column document, use table* as shown below.
+\newcommand{\instruction}[1]{\par\noindent\textit{#1}\par}
+\newcommand{\fillin}[1]{\textit{[#1]}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\title{\fillin{Research Paper Title}}
+\author{\fillin{Full names of all team members}\\Northeastern University}
+\date{}
+
+\begin{document}
+\maketitle
+
+\noindent\textbf{\textcolor{red}{FP4 instructions (delete before submission):}} Submit a research paper in PDF format and a link to your public project repository. The paper must not exceed eight pages, including figures and tables but excluding references and appendices. Use the template style and do not modify its formatting to fit the page limit. Delete all instructions and placeholders, including this paragraph. Write the paper as a completed research study, not a proposal or a report of project milestones. You may reuse and revise relevant material from previous deliverables to reflect the study you actually conducted.
+
+\instruction{Use the research papers posted on the course site as examples of how to organize and write a research paper. Additional examples include ReAct (Yao et al., 2023), AgentBench (Liu et al., 2024), and AgentHarm (Andriushchenko et al., 2025). These are examples of presentation and structure, not required citations.}
+
+\begin{abstract}
+\instruction{In approximately 150--250 words, summarize the research problem, the question or gap addressed, your approach, the main findings (including key quantitative results where appropriate), and their implications. The abstract should be self-contained. Include the link to your public project repository at the end of the abstract.}
+\fillin{Abstract.}
+
+\noindent\textbf{Project repository:} \url{https://github.com/organization/repository}
+\end{abstract}
+
+\section{Introduction}
+\instruction{Introduce the research problem and motivate its importance in the context of agentic AI. Explain what is already known, what remains insufficiently understood, and how your study addresses this gap. Briefly summarize your approach and main findings. End with a clear statement of the contributions of your work. Distinguish research contributions from implementation features.}
+
+\section{Related Work}
+\instruction{Synthesize relevant prior work by theme rather than summarizing one paper at a time. Explain how prior studies investigated the problem, what they found, and how your work differs from or builds on them. Position your study relative to the closest prior work. Revise the related work from FP2 as needed; retain its citation requirements (at least three papers per team member). You must have read every cited paper and verify that each citation supports the associated claim.}
+
+\section{Method}
+\instruction{Describe what you actually did in sufficient detail for readers to understand, assess, and reproduce your study. Use the subsections below as appropriate for your project; rename or combine them when needed.}
+
+\subsection{Research Questions and Hypotheses}
+\instruction{State your research questions and, where applicable, hypotheses and their rationale. Distinguish hypotheses specified before the experiments from exploratory questions arising during analysis.}
+
+\subsection{Agentic System and Experimental Setup}
+\instruction{Describe the implemented system, harness, and components relevant to the research question. Include an architecture or workflow diagram where appropriate. Specify model names and exact versions, frameworks, tools, relevant prompts, configuration settings, and execution environment. Explain the experimental conditions, baselines, manipulated factors, and what was held constant. Place lengthy prompts, tool specifications, or configuration details in the appendix or repository.}
+
+\subsection{Tasks and Benchmarks}
+\instruction{Describe the tasks, datasets, benchmarks, or environments used, their size and composition, and why they are appropriate for the research question. If developing a benchmark, describe task construction, ground truth or scoring criteria, validation, and the evaluation protocol used to demonstrate its utility. Report any task selection or exclusion criteria.}
+
+\subsection{Metrics and Measures}
+\instruction{Define each metric and explain how it was computed, including the unit of analysis and aggregation across tasks or runs. Describe any automated evaluators, LLM judges, or human assessments and how their reliability or validity was assessed, where applicable. Explain why the measures address your research questions.}
+
+\subsection{Procedure and Analysis}
+\instruction{Describe how the experiments were conducted: conditions, number of tasks and repetitions per condition, run sequence, randomization and seeds where applicable, and what was logged. Explain how failed runs, missing outputs, and exclusions were handled. Describe the analysis methods, including statistical comparisons and uncertainty estimates where appropriate. Provide enough information to connect the reported results to the experimental procedure.}
+
+\section{Results}
+\instruction{Present the findings in an order that follows your research questions. Use well-labeled tables and figures to communicate the main comparisons, and refer to each in the text. Report quantitative results with denominators, sample sizes, and variability or uncertainty where appropriate. Include relevant qualitative findings or representative trajectory examples when they help explain agent behavior. Report negative and unexpected findings as well as positive ones. Do not selectively omit results that contradict your hypotheses. For benchmark projects, report findings from evaluating the benchmark, not just its construction.
+Tables and figures may span both columns when necessary to improve readability. Use the table* and figure* environments in LaTeX for full-width tables and figures, respectively.}
+
+\begin{table*}[t]
+    \centering
+    \begin{tabular}{lccc}
+        \hline
+        Model & Accuracy & Precision & Recall \\
+        \hline
+        Model A & 0.85 & 0.82 & 0.88 \\
+        Model B & 0.89 & 0.87 & 0.91 \\
+        \hline
+    \end{tabular}
+    \caption{Performance comparison across models.}
+    \label{tab:results}
+\end{table*}
+
+% \begin{figure*}[t]
+%     \centering
+%     \includegraphics[width=\textwidth]{figure.pdf}
+%     \caption{Overview of the experimental setup.}
+%     \label{fig:setup}
+% \end{figure*}
+
+\section{Discussion}
+\instruction{Interpret the findings in relation to your research questions and prior work. Explain what the results suggest about the mechanism under investigation, possible explanations for observed patterns, and implications for the design or evaluation of agentic systems. Distinguish interpretations supported by your data from speculation. Avoid simply repeating the Results section.}
+
+\subsection{Limitations and Future Work}
+\instruction{Discuss limitations specific to your study, such as task coverage, model selection, experimental scale, evaluator reliability, confounding factors, or generalizability. Explain how these limitations affect the conclusions that can be drawn and identify meaningful directions for future research.}
+
+\section{Conclusion}
+\instruction{Briefly summarize the research question, main findings, and key takeaway. Do not introduce new results or claims.}
+
+\section{Recommended Page Allocation}
+
+The following is a suggested allocation of space across
+the sections of your paper. These are recommendations,
+not strict section-specific limits.
+
+\begin{itemize}
+    \item Abstract: 150--250 words
+    \item Introduction: 0.75--1 page
+    \item Related Work: 1 page
+    \item Method: 2--2.5 pages
+    \item Results: 1.5--2 pages
+    \item Discussion and Limitations: 1--1.5 pages
+    \item Conclusion: 0.25 page
+\end{itemize}
+
+Adjust these allocations based on the nature of your
+research and its contributions. The entire paper,
+including figures and tables but excluding references
+and appendices, must not exceed eight pages.
+
+Remove this section before submission.
+
+\section{Project Repository}
+
+Your project repository should build on the experimental
+harness submitted for FP3 and contain all materials
+necessary to reproduce the experiments and findings
+reported in your paper. Specifically, your repository
+must include:
+
+\begin{itemize}
+    \item All source code, including the experimental
+    harness and evaluation scripts.
+    \item All prompts, configuration files, model versions,
+    hyperparameters, and random seeds, where applicable.
+    \item Datasets, benchmark tasks, and evaluation
+    materials (or instructions for accessing them).
+    \item Raw experimental outputs, execution traces,
+    and evaluation results.
+    \item Analysis scripts and/or notebooks used to
+    generate the results, tables, and figures in your paper.
+    \item A README file describing the repository structure,
+    dependencies, environment setup, and step-by-step
+    instructions for reproducing your experiments and
+    analyses.
+\end{itemize}
+
+Your repository must be publicly accessible, with its
+URL included at the end of your paper's abstract.
+Do not include API keys, credentials, or sensitive data
+in your repository.
+
+\section{Submission Requirements}
+
+Submit the following on Canvas:
+
+\begin{enumerate}
+    \item Your research paper as a PDF file (at most
+    eight pages, excluding references and appendices).
+    \item Your complete project repository as a ZIP file.
+\end{enumerate}
+
+The submitted ZIP file must correspond to the version
+of the public repository used to produce the findings
+reported in your paper.
+
+% Add your actual BibTeX entries to references.bib and cite them in the text.
+% The official ACL bibliography style is required for the final submission.
+\IfFileExists{acl_natbib.bst}{\bibliographystyle{acl_natbib}}{\bibliographystyle{plainnat}}
+\bibliography{references}
+
+\appendix
+
+
+\section{Appendices}
+
+Use the appendices to provide supplementary materials
+and detailed information about your experiments and
+evaluations. These may include:
+
+\begin{itemize}
+    \item Full system prompts and evaluator prompts,
+          including LLM-as-a-judge prompts.
+    \item Evaluation rubrics, scoring criteria, and
+          metric definitions.
+    \item Benchmark tasks, task construction procedures,
+          and representative task examples.
+    \item Detailed experimental configurations and
+          hyperparameters.
+    \item Representative execution traces, model outputs,
+          and failure cases.
+    \item Additional results, ablation studies, tables,
+          figures, and statistical analyses.
+\end{itemize}
+
+The main paper should summarize the evaluation methodology
+and present the key findings, with references to the
+relevant appendix sections for further details.
+
+For examples of how detailed evaluation materials can
+be organized in appendices, refer to the AgentHarm
+(\url{https://arxiv.org/abs/2410.09024}) and
+$\tau$-bench (\url{https://arxiv.org/abs/2406.12045})
+papers. Pay particular attention to how the authors
+balance methodological detail in the main paper with
+comprehensive evaluation documentation in the appendices.
+
+Appendices do not count toward the eight-page limit.
+
+\end{document}
