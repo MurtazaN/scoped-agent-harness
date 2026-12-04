@@ -1,5 +1,6 @@
 references/
 
+.claude/
 .vscode/
 .env
 .venv/
