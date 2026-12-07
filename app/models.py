@@ -19,10 +19,11 @@ from app.trace import now_iso, provider_label, reply_cost, token_usage
 from app.utils import retry
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1"
+JETSTREAM_URL = "https://llm.jetstream-cloud.org/api"  # Open WebUI's OpenAI-compatible API
 
 
 class ModelSpec(TypedDict):
-    provider: Literal["google", "ollama", "openrouter", "azure"]
+    provider: Literal["google", "ollama", "openrouter", "azure", "jetstream"]
     model_id: str
     decoding: dict
     reasoning: dict
@@ -39,7 +40,7 @@ MODELS: dict[str, ModelSpec] = {
         "timeout_s": 600,
         "openrouter": None,
     },
-    "qwen": {
+    "qwen-ollama": {
         "provider": "ollama",
         "model_id": "harness-qwen3.5-4b",
         "decoding": {},
@@ -47,27 +48,43 @@ MODELS: dict[str, ModelSpec] = {
         "timeout_s": 1800,
         "openrouter": None,
     },
-    "lfm": {
-        "provider": "openrouter",
-        "model_id": "liquid/lfm-3-1.7b:free",
-        "decoding": {
-            "temperature": 1.0,
-            "top_p": 0.95,
-            "top_k": 64,
-            "min_p": 0.0,
-            "presence_penalty": 0.0,
-            "frequency_penalty": 0.0,
-            "repetition_penalty": 1.0,
-        },
-        "reasoning": {"think": True},
-        "timeout_s": 600,
-        "openrouter": {"provider_order": ["liquid"], "allow_fallbacks": False},
-    },
     "gpt-5-mini": {
         "provider": "azure",
         "model_id": "gpt-5-mini",  # the Foundry deployment name
         "decoding": {},
         "reasoning": {"thinking_level": "medium"},
+        "timeout_s": 600,
+        "openrouter": None,
+    },
+    "qwen-3.8-27b": {
+        "provider": "jetstream",
+        "model_id": "qwen-3.8-27b",
+        "decoding": {},
+        "reasoning": {},
+        "timeout_s": 600,
+        "openrouter": None,
+    },
+    "gpt-oss-120b": {
+        "provider": "jetstream",
+        "model_id": "gpt-oss-120b",
+        "decoding": {},
+        "reasoning": {"thinking_level": "medium"},
+        "timeout_s": 600,
+        "openrouter": None,
+    },
+    "gemma-4-31b-it": {
+        "provider": "jetstream",
+        "model_id": "gemma-4-31b-it",
+        "decoding": {},
+        "reasoning": {},
+        "timeout_s": 600,
+        "openrouter": None,
+    },
+    "muse-glimmer": {
+        "provider": "jetstream",
+        "model_id": "muse-glimmer",
+        "decoding": {},
+        "reasoning": {},
         "timeout_s": 600,
         "openrouter": None,
     },
@@ -82,6 +99,10 @@ def azure_base_url() -> str:
     """The Foundry resource's OpenAI v1 URL, built from AZURE_PROJECT_ENDPOINT's host."""
     parts = urlsplit(os.environ["AZURE_PROJECT_ENDPOINT"])
     return f"{parts.scheme}://{parts.netloc}/openai/v1/"
+
+
+def jetstream_base_url() -> str:
+    return os.environ.get("JETSTREAM_BASE_URL", JETSTREAM_URL).rstrip("/")
 
 
 def load_model(name: str, seed: int | None) -> BaseChatModel:
@@ -106,6 +127,15 @@ def load_model(name: str, seed: int | None) -> BaseChatModel:
             api_key=os.environ["AZURE_API_KEY"],
             reasoning_effort=spec["reasoning"]["thinking_level"],
             seed=seed,
+        )
+    if spec["provider"] == "jetstream":
+        level = spec["reasoning"].get("thinking_level")
+        return ChatOpenAI(
+            model=spec["model_id"],
+            base_url=jetstream_base_url(),
+            api_key=os.environ["JETSTREAM_API_KEY"],
+            seed=seed,
+            **({"reasoning_effort": level} if level else {}),
         )
     route = spec["openrouter"]
     if not route["provider_order"]:

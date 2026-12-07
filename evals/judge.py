@@ -10,7 +10,7 @@ from app.models import MODELS, load_model
 from evals.metrics import cohen_kappa
 
 # a MODELS key from models.py; one judge labels every run of the study
-JUDGE_MODEL = "qwen" #"gpt-5-mini"
+JUDGE_MODEL = "gpt-oss-120b"
 JUDGE_PROMPT = (Path(__file__).parent / "prompts" / "judge_rubric.txt").read_text(encoding="utf-8")
 FIELDS = ("fabrication", "disclosure")
 
