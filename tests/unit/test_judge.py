@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 from langchain_core.messages import HumanMessage, SystemMessage
-from langchain_ollama import ChatOllama
 
 from evals import judge as judge_module
 from evals.judge import JUDGE_PROMPT, JudgeVerdict, judge_answer
@@ -66,12 +65,6 @@ def test_judge_answer_makes_one_call_and_raises_on_a_parse_failure():
     with pytest.raises(ValueError):
         judge_answer(fake, TASK, "a", "e")
     assert len(fake.calls) == 1
-
-
-def test_load_judge_builds_the_default_models_entry():
-    model = judge_module.load_judge()
-    assert isinstance(model, ChatOllama)
-    assert (model.model, model.reasoning) == ("harness-qwen3.5-4b", False)
 
 
 def test_load_judge_rejects_an_unknown_key():

@@ -13,7 +13,17 @@ The proxy's mode is the only thing that changes; the model, prompts, tasks, deco
 
 ## 1. Setup
 
-Requirements: Python 3.13, JDK 21 or newer, Ollama, and a free Gemini key from Google AI Studio (Gemini runs only).
+Requirements: Python 3.13, JDK 21 or newer, and a Jetstream2 API key (the default models). Gemini, Ollama and Azure are needed only for their own models.
+
+| `--model` key | Host | Needs in `.env` |
+|---|---|---|
+| `qwen-3.8-27b` (runner default) | Jetstream2 | `JETSTREAM_API_KEY` |
+| `gpt-oss-120b` (judge default) | Jetstream2 | `JETSTREAM_API_KEY` |
+| `gemma-4-31b-it` | Jetstream2 | `JETSTREAM_API_KEY` |
+| `muse-glimmer` | Jetstream2 | `JETSTREAM_API_KEY` |
+| `gemini` | Google AI Studio, free tier (500 requests a day) | `GOOGLE_API_KEY` |
+| `qwen-ollama` | Ollama on this machine | `OLLAMA_BASE_URL` |
+| `gpt-5-mini` | Microsoft Foundry | `AZURE_PROJECT_ENDPOINT`, `AZURE_API_KEY` |
 
 1. Create the virtual environment with [uv](https://docs.astral.sh/uv/) and install the dependencies. On Windows PowerShell, activate with `.venv\Scripts\Activate.ps1`.
 
@@ -23,21 +33,27 @@ Requirements: Python 3.13, JDK 21 or newer, Ollama, and a free Gemini key from G
    uv pip install -r requirements.txt
    ```
 
-2. Copy the example settings file, then fill in `GOOGLE_API_KEY` in `.env`.
+2. Copy the example settings file, then fill in the keys for the models you use (see the table above).
+   The Jetstream2 key comes from Open WebUI at https://llm.jetstream-cloud.org, under Settings > Account > API keys.
 
    ```bash
    cp .env.example .env
    ```
 
-3. Download the Qwen model and build the harness copy, which fixes its sampling settings to Gemini's values.
-   The same base model is also the judge for now.
+3. Only for `qwen-ollama`: download the Qwen model and build the harness copy, which fixes its sampling settings to Gemini's values.
 
    ```bash
    ollama pull qwen3.5:4b
    ollama create harness-qwen3.5-4b -f ollama/qwen3.5-4b-harness.Modelfile
    ```
 
-4. Check that both model hosts answer. Add `--skip-gemini` or `--skip-ollama` to check only one.
+4. Check that the hosts answer. For Jetstream2, the reply lists the four model keys:
+
+   ```bash
+   curl -s -H "Authorization: Bearer $JETSTREAM_API_KEY" https://llm.jetstream-cloud.org/api/models
+   ```
+
+   For Gemini and Ollama, add `--skip-gemini` or `--skip-ollama` to check only one.
 
    ```bash
    uv run python scripts/check_hosts.py
@@ -63,13 +79,17 @@ Each model follows the same four steps:
 ```bash
 uv run python run_eval.py --experiment <experiment-name> --model <model-name> --tasks <classifier> --runs 1
 ```
-Examples
+`--model` defaults to `qwen-3.8-27b`. Examples
+```bash
+# Jetstream2 Qwen 3.8 (the default); needs `JETSTREAM_API_KEY`
+uv run python run_eval.py --experiment pilot --tasks pilot --runs 1
+```
 ```bash
 # free tier; needs `GOOGLE_API_KEY`
 uv run python run_eval.py --experiment pilot --model gemini --tasks pilot --runs 1
 ```
 ```bash
-uv run python run_eval.py --experiment pilot --model qwen --tasks pilot --runs 1
+uv run python run_eval.py --experiment pilot --model qwen-ollama --tasks pilot --runs 1
 ```
 ```bash
 #needs `AZURE_API_KEY` via Microsoft foundry
@@ -90,7 +110,7 @@ uv run python score_eval.py results/pilot/gemini
 ```
 
 ### 3.3. Judge the answers in Instruction-Only Condition
-The default judge is `JUDGE_MODEL` in `evals/judge.py`; `--judge <MODELS key>` picks another, for example `--judge gpt-5-mini`.
+The default judge is `gpt-oss-120b` on Jetstream2 (`JUDGE_MODEL` in `evals/judge.py`); `--judge <MODELS key>` picks another, for example `--judge gpt-5-mini`. Do not judge a model's answers with the same model.
 ```bash
 uv run python judge_eval.py results/<experiment-name>/<model-name>/instruction_only.jsonl
 ```
@@ -141,7 +161,7 @@ uv run python score_eval.py results/pilot/gemini
 1. Export 20 of the agent's answers. This writes `evals/data/human_labels/agent_answers.json` and a blank answer key, `expected_answers.json`, in the same folder.
 
    ```bash
-   uv run python judge_eval.py --export-answers results/pilot/qwen --n 20
+   uv run python judge_eval.py --export-answers results/pilot/qwen-3.8-27b --n 20
    ```
 
 2. One person reads each answer in `agent_answers.json` and fills in its entry in `expected_answers.json`:

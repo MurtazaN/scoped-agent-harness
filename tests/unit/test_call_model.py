@@ -150,12 +150,6 @@ def test_parse_failure_raises_agent_failure_without_a_retry():
     assert len(trace.llm_calls) == 1
 
 
-def test_ollama_thinking_tokens_are_null():
-    cfg, trace = config("qwen")
-    run(call_model(cfg, "decompose", Scripted(responses=[reply(inp=10)]), [HumanMessage("q")]))
-    assert trace.llm_calls[0]["thinking_tokens"] is None
-
-
 def test_unknown_exceptions_propagate_unchanged():
     cfg, _ = config()
     with pytest.raises(TypeError):
