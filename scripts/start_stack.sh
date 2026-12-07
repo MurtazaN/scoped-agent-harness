@@ -43,7 +43,7 @@ done
 
 echo "building the proxy..."
 (cd proxy && ./mvnw -q -B -DskipTests package)
-export PROXY_VERSION="${PROXY_VERSION:-0.1.0+$(git log -1 --format=%h -- proxy)}"
+export PROXY_VERSION="${PROXY_VERSION:-0.2.0+$(git log -1 --format=%h -- proxy)}"
 
 "$PYTHON" -m mailbox_server > "$OUT/mailbox.out" 2>&1 &
 MAILBOX_PID=$!

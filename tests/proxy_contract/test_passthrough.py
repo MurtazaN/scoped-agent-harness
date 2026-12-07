@@ -7,9 +7,10 @@ from contract import normalise
 pytestmark = pytest.mark.mode("passthrough")
 
 
-def test_13_every_result_but_list_labels_equals_the_mailbox_raw_result(proxy_url, mailbox_url, new_run_id,
-                                                                     fixture_mailbox, mixed_search_args):
+def test_13_every_result_equals_the_mailbox_raw_result(proxy_url, mailbox_url, new_run_id,
+                                                      fixture_mailbox, mixed_search_args):
     calls = [
+        ("list_labels", {}),
         ("search_contacts", {"name": ""}),
         ("search_contacts", {"name": "rao"}),
         ("search_emails", mixed_search_args),

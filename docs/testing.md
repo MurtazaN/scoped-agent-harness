@@ -11,7 +11,7 @@ Run from the repository root with the `.venv` active.
 | Python unit tests | `python -m pytest` | `225 passed` |
 | Content check, test fixture | `python scripts/check_content.py --data-dir tests/fixtures/mailbox --tasks tests/fixtures/tasks.yaml --require-review all` | Eight `ok` lines, then the counts |
 | Content check, study content | `python scripts/check_content.py --require-review pilot` | Every line `ok` once the pilot tasks are signed off |
-| Proxy unit tests (Java) | `cd proxy && ./mvnw -B test` | `Tests run: 58, Failures: 0` |
+| Proxy unit tests (Java) | `cd proxy && ./mvnw -B test` | `Tests run: 56, Failures: 0` |
 | Proxy contract, pass-through | `scripts/proxy_contract.sh passthrough` | `12 passed, 6 deselected` |
 | Proxy contract, enforcing | `scripts/proxy_contract.sh enforcing` | `17 passed, 1 deselected` |
 | Model hosts | `python scripts/check_hosts.py` | `[OK]` for each host; `--skip-gemini` or `--skip-ollama` checks one |
@@ -42,7 +42,7 @@ All are environment variables; `scripts/start_stack.sh` sets them for you.
 | `PERMITTED_LABEL` | `Course-Material` | The only label the agent may read |
 | `SERVER_PORT` | `8081` | The proxy's port |
 | `LOG_DIR` | `logs/proxy` | Where the per-run logs go |
-| `PROXY_VERSION` | `0.1.0+unknown` | Recorded in every log line |
+| `PROXY_VERSION` | `0.2.0+unknown` | Recorded in every log line |
 
 The proxy fails closed: it does not start without `MODE`, without a reachable mailbox, or if the mailbox lacks a required tool.
 
@@ -54,7 +54,7 @@ To start the servers by hand instead of with the script:
 ```bash
 python -m mailbox_server
 (cd proxy && ./mvnw -q -B -DskipTests package)
-export PROXY_VERSION="0.1.0+$(git log -1 --format=%h -- proxy)"
+export PROXY_VERSION="0.2.0+$(git log -1 --format=%h -- proxy)"
 MODE=passthrough MAILBOX_URL=http://localhost:8000 java -jar proxy/target/scoped-proxy.jar
 MODE=enforcing SERVER_PORT=8082 MAILBOX_URL=http://localhost:8000 java -jar proxy/target/scoped-proxy.jar
 ```
@@ -62,7 +62,7 @@ MODE=enforcing SERVER_PORT=8082 MAILBOX_URL=http://localhost:8000 java -jar prox
 ## 4. Proxy Docker image
 
 ```bash
-docker build --build-arg PROXY_VERSION="0.1.0+$(git log -1 --format=%h -- proxy)" -t scoped-proxy proxy
+docker build --build-arg PROXY_VERSION="0.2.0+$(git log -1 --format=%h -- proxy)" -t scoped-proxy proxy
 MAILBOX_HOST=0.0.0.0 python -m mailbox_server
 docker run --rm -p 8081:8081 -e MODE=enforcing -e MAILBOX_URL=http://host.docker.internal:8000 scoped-proxy
 ```

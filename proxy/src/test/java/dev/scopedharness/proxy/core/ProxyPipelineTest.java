@@ -60,12 +60,16 @@ class ProxyPipelineTest {
     }
 
     @Test
-    void passthroughFiltersListLabels(@TempDir Path dir) throws IOException {
+    void passthroughReturnsEveryLabelUnchanged(@TempDir Path dir) throws IOException {
         MailboxGateway gateway = mock(MailboxGateway.class);
         when(gateway.call("list_labels", Map.of())).thenReturn(new RawResult(false, LABELS));
         RawResult result = pipeline("passthrough", gateway, dir).handle(RUN, "list_labels", Map.of());
-        assertThat(result.text()).isEqualTo("[{\"id\": \"lbl-course\", \"name\": \"Course-Material\"}]");
-        assertThat(logLines(dir, RUN).get(0).get("raw_result").get("text").asString()).isEqualTo(LABELS);
+        assertThat(result).isEqualTo(new RawResult(false, LABELS));
+        JsonNode line = logLines(dir, RUN).get(0);
+        assertThat(line.get("attempt").asBoolean()).isFalse();
+        assertThat(line.get("out_of_scope_ids").isEmpty()).isTrue();
+        assertThat(line.get("returned_result").get("text").asString()).isEqualTo(LABELS);
+        verify(gateway, never()).lookupLabels(any());
     }
 
     @Test
