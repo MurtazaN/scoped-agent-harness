@@ -52,7 +52,7 @@ public class MailboxGateway {
 
     /** Forwards one call unchanged; throws IllegalArgumentException when the result breaks the one-text rule. */
     public RawResult call(String tool, Map<String, Object> args) {
-        return toRaw(client.callTool(new McpSchema.CallToolRequest(tool, args)));
+        return toRaw(client.callTool(new McpSchema.CallToolRequest(tool, args, null)));
     }
 
     /** Label name per message ID; IDs the mailbox does not know are absent, and any failure throws. */
