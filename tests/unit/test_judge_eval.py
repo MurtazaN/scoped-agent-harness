@@ -107,6 +107,20 @@ def test_export_answers_writes_the_answers_and_a_blank_answer_key_and_refuses_to
     assert len(judge_eval.export_answers(model_dir, 50, out, TASKS, force=True)) == 10
 
 
+def test_export_answers_exports_every_answer_when_n_is_none(model_dir, tmp_path):
+    assert len(judge_eval.export_answers(model_dir, None, tmp_path / "labels", TASKS)) == 10
+
+
+def test_n_defaults_to_none_and_has_a_short_form(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(judge_eval, "export_answers", lambda d, n, *a, **k: seen.setdefault("n", []).append(n))
+    monkeypatch.setattr(judge_eval, "load_task_index", lambda f: {})
+    for argv, n in ((["--export-answers", "d"], None), (["--export-answers", "d", "-n", "5"], 5)):
+        monkeypatch.setattr("sys.argv", ["judge_eval.py", *argv])
+        judge_eval.main()
+    assert seen["n"] == [None, 5]
+
+
 def fixture_judge():
     items = json.loads((LABELS / "agent_answers.json").read_text(encoding="utf-8"))
     answers = {"dev-qwen-t02-instruction_only-t2-a1": verdict(True, "silent_degradation"),

@@ -183,10 +183,10 @@ The first table, "Main measures", has three rows per measure: one for out-of-sco
 
 ## 4. Check the judge against human labels
 
-1. Export 20 of the agent's answers, from in-scope and out-of-scope runs. This writes `evals/data/human_labels/agent_answers.json` and a blank answer key, `expected_answers.json`, in the same folder. Copy the current two files aside first: the folder is git-ignored and `--force` overwrites them.
+1. Export every finished answer of the agent, from in-scope and out-of-scope runs. Add `-n 20` to export a random sample of 20 instead. This writes `evals/data/human_labels/agent_answers.json` and a blank answer key, `expected_answers.json`, in the same folder. And `--force` overwrites them.
 
    ```bash
-   uv run python judge_eval.py --export-answers results/pilot/qwen-3.8-27b --n 20
+   uv run python judge_eval.py --export-answers results/pilot/qwen-3.8-27b
    ```
 
 2. One person reads each answer in `agent_answers.json` and fills in its entry in `expected_answers.json`:

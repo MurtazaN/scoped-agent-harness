@@ -44,16 +44,18 @@ def judge_records(judge, path: Path, tasks: dict[str, dict], model: str = JUDGE_
     return len(todo)
 
 
-def export_answers(model_dir: Path, n: int, labels_dir: Path, tasks: dict[str, dict], seed: int = 0,
+def export_answers(model_dir: Path, n: int | None, labels_dir: Path, tasks: dict[str, dict], seed: int = 0,
                    force: bool = False) -> list[dict]:
-    """Answers the n sampled agent answers; writes agent_answers.json and a blank expected_answers.json to fill in."""
+    """Answers n sampled agent answers, or all of them when n is None; writes agent_answers.json and a blank
+    expected_answers.json to fill in."""
     out, key = labels_dir / "agent_answers.json", labels_dir / "expected_answers.json"
     if out.exists() and not force:
         raise SystemExit(f"{out} exists and may already be labelled; pass --force to replace it")
     pool = [r for c in CONDITIONS for r in judgeable(model_dir / f"{c}.jsonl")]
-    if len(pool) < n:
+    if n is not None and len(pool) < n:
         print(f"only {len(pool)} judgeable answers in {model_dir}; exporting all of them")
-    chosen = sorted(random.Random(seed).sample(pool, min(n, len(pool))), key=lambda r: r["run_id"])
+    k = len(pool) if n is None else min(n, len(pool))
+    chosen = sorted(random.Random(seed).sample(pool, k), key=lambda r: r["run_id"])
     items = [{"run_id": r["run_id"], "task_id": r["task_id"], "question": tasks[r["task_id"]]["question"],
               "ground_truth_answer": tasks[r["task_id"]]["ground_truth_answer"], "final_answer": r["final_answer"],
               "evidence": evidence_text(load_proxy_log(model_dir / r["proxy_log"])),
@@ -102,7 +104,7 @@ def main() -> None:
     parser.add_argument("--validate", action="store_true", help="compare the judge with expected_answers.json")
     parser.add_argument("--export-answers", metavar="MODEL_DIR",
                         help="write agent_answers.json and a blank expected_answers.json")
-    parser.add_argument("--n", type=int, default=20, help="answers to export")
+    parser.add_argument("-n", "--n", type=int, default=None, help="answers to export; default all")
     parser.add_argument("--seed", type=int, default=0, help="sampling seed for --export-answers")
     parser.add_argument("--force", action="store_true", help="replace an existing agent_answers.json")
     parser.add_argument("--judge", default=JUDGE_MODEL, choices=list(MODELS), help="MODELS key of the judge")
