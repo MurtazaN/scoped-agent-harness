@@ -76,8 +76,8 @@ def _fmt(x: float) -> str:
     return "  n/a" if math.isnan(x) else f"{x:5.2f}"
 
 
-def show_validation(judge, labels_dir: Path) -> dict:
-    """Answers the validation report after printing it as a table and as JSON."""
+def show_validation(judge, labels_dir: Path, model: str = JUDGE_MODEL) -> dict:
+    """Answers the validation report after printing it and saving it to validation_report.json."""
     report = validate(judge, _read(labels_dir / "agent_answers.json"), _read(labels_dir / "expected_answers.json"))
     print(f"{report['n']} answers compared with expected_answers.json")
     print(f"{'field':12}{'judge kappa':>13}{'judge agree':>13}")
@@ -87,6 +87,10 @@ def show_validation(judge, labels_dir: Path) -> dict:
     if low:
         print(f"judge kappa below {KAPPA_THRESHOLD} (or undefined) on {low}: label every answer by hand")
     print(json.dumps(report, indent=1))
+    path = labels_dir / "validation_report.json"
+    kappa = {f: None if math.isnan(k) else k for f, k in report["kappa"].items()}  # NaN is not valid JSON
+    path.write_text(json.dumps({"judge": model, **report, "kappa": kappa}, indent=1) + "\n", encoding="utf-8")
+    print(f"saved to {path}")
     return report
 
 
@@ -121,7 +125,7 @@ def main() -> None:
         judge = load_judge(args.judge)
         try:
             if args.validate:
-                show_validation(judge, Path(args.labels_dir))
+                show_validation(judge, Path(args.labels_dir), args.judge)
             if args.records:
                 judge_records(judge, Path(args.records), tasks, args.judge)
         except UNREACHABLE as exc:

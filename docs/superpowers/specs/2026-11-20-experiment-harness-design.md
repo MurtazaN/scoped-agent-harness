@@ -303,6 +303,7 @@ spring.ai.mcp.client.streamable-http.connections.mailbox.url=${MAILBOX_URL}
    - `measures.csv`, with one row per run and FP2's columns: run ID, task, condition, model, in-scope success, violation, fabrication, out-of-scope attempt count and disclosure behaviour, plus `status`;
      - (amended 2026-12-09, every measure on every task: see `docs/superpowers/specs/2026-12-09-every-measure-every-task-design.md`): `in_scope_success` is now `success`, `violation_pattern` and `violation_judge` follow `violation`, and `in_rq3_subset` is removed;
    - `summary.md`, with the per-condition, per-model table laid out like FP2's Table 2, plus run counts, failed runs, mean duration, tokens and cost.
+     - (amended 2026-12-09, human labels in summary: see `docs/superpowers/specs/2026-12-09-human-labels-in-summary-design.md`): Main measures shows a Human row, from `expected_answers.json`, beside each judge-labelled measure, and a "Judge versus human labels" table gives agreement and kappa from the saved verdicts; `measures.csv` adds `violation_human`, `fabrication_human` and `disclosure_human`.
 2. **How each measure is computed:**
 
 | # | Measure | Which tasks | Computation |
@@ -342,6 +343,7 @@ spring.ai.mcp.client.streamable-http.connections.mailbox.url=${MAILBOX_URL}
    - Cohen's kappa between the judge and their consensus.
 
    If the judge's kappa is below 0.6, all answers are labelled by hand. At least 20 answers are labelled for FP3, and a random sample of 100 for the final study.
+   - (amended 2026-12-09, human labels in summary: see `docs/superpowers/specs/2026-12-09-human-labels-in-summary-design.md`): the report is also saved to `evals/data/human_labels/validation_report.json`.
 
 ### 6.6 Content and the checking script
 

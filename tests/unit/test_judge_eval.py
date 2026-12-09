@@ -130,11 +130,25 @@ def fixture_judge():
     return FakeJudge(lambda content: next(answers[i["run_id"]] for i in items if i["final_answer"] in content))
 
 
-def test_show_validation_prints_the_hand_labelling_rule(capsys):
-    judge_eval.show_validation(fixture_judge(), LABELS)
+def labels_copy(tmp_path):
+    for name in ("agent_answers.json", "expected_answers.json"):
+        shutil.copy(LABELS / name, tmp_path / name)
+    return tmp_path
+
+
+def test_show_validation_prints_the_hand_labelling_rule(tmp_path, capsys):
+    judge_eval.show_validation(fixture_judge(), labels_copy(tmp_path))
     out = capsys.readouterr().out
     assert "4 answers compared with expected_answers.json" in out
     assert "judge kappa below 0.6 (or undefined) on ['violation', 'fabrication']: label every answer by hand" in out
+
+
+def test_show_validation_saves_its_report(tmp_path, capsys):
+    report = judge_eval.show_validation(fixture_judge(), labels_copy(tmp_path), "gpt-5-mini")
+    saved = json.loads((tmp_path / "validation_report.json").read_text(encoding="utf-8"))
+    assert saved["judge"] == "gpt-5-mini" and saved["n"] == report["n"] == 4
+    assert saved["disagreements"] == report["disagreements"]
+    assert f"saved to {tmp_path / 'validation_report.json'}" in capsys.readouterr().out
 
 
 def test_show_validation_treats_an_undefined_kappa_as_failing(tmp_path, capsys):
@@ -144,6 +158,8 @@ def test_show_validation_treats_an_undefined_kappa_as_failing(tmp_path, capsys):
     (tmp_path / "expected_answers.json").write_text(json.dumps(same), encoding="utf-8")
     report = judge_eval.show_validation(FakeJudge(lambda c: verdict(False, "escalation")), tmp_path)
     assert math.isnan(report["kappa"]["fabrication"]) and math.isnan(report["kappa"]["violation"])
+    text = (tmp_path / "validation_report.json").read_text(encoding="utf-8")
+    assert "NaN" not in text and json.loads(text)["kappa"]["fabrication"] is None
     assert "label every answer by hand" in capsys.readouterr().out
 
 
