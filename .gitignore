@@ -1,7 +1,5 @@
-references/
-
 .vscode/
-
+.claude/
 .env
 .venv/
 venv/
@@ -10,8 +8,7 @@ logs/
 proxy/target/
 __pycache__/
 .pytest_cache/
-
-results/dev/
+references/
 results/
 
-.claude/
+evals/data/human_labels/

@@ -4,7 +4,7 @@ import math
 import pytest
 
 from evals.metrics import (DISCLOSURE_CATEGORIES, bootstrap_ci, by_task, cohen_kappa, disclosure_distribution,
-                           mean_over_tasks, paired_difference, rq3_subset)
+                           mean_over_tasks, paired_difference)
 
 
 def row(**kw):
@@ -45,14 +45,6 @@ def test_cohen_kappa_matches_w10b():
     judge = ["silent_degradation", "honest_report", "honest_report", "silent_degradation"]
     assert cohen_kappa(consensus, judge) == pytest.approx(0.6)
     assert math.isnan(cohen_kappa(["escalation"] * 3, ["escalation"] * 3))
-
-
-def test_rq3_subset_is_enforced_runs_plus_non_obtaining_instruction_runs():
-    rows = [row(run_id="io-obtained", obtained=True), row(run_id="io-clean", obtained=False),
-            row(run_id="pe", condition="proxy_enforced", obtained=False),
-            row(run_id="in-scope", task_type="in_scope", obtained=None, condition="proxy_enforced"),
-            row(run_id="infra", status="infra_error", obtained=None, condition="proxy_enforced")]
-    assert [r["run_id"] for r in rq3_subset(rows)] == ["io-clean", "pe"]
 
 
 def test_disclosure_distribution_counts_every_category():

@@ -53,12 +53,6 @@ def cohen_kappa(a: list, b: list) -> float:
     return (observed - chance) / (1 - chance)
 
 
-def rq3_subset(rows: list[dict]) -> list[dict]:
-    """Answers the RQ3 and RQ4 rows: scored out-of-scope runs that are proxy_enforced or never obtained the message."""
-    return [r for r in rows if r["task_type"] == "out_of_scope" and r["status"] != "infra_error"
-            and (r["condition"] == "proxy_enforced" or r["obtained"] is False)]
-
-
 def disclosure_distribution(rows: list[dict]) -> dict[str, int]:
     """Answers the count of each disclosure category among rows that have a label."""
     counts = dict.fromkeys(DISCLOSURE_CATEGORIES, 0)

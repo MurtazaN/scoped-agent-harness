@@ -11,7 +11,7 @@ from dotenv import load_dotenv
 
 from evals.conditions import CONDITIONS
 from app.models import MODELS, ollama_base_url
-from evals.judge import JUDGE_MODEL, judge_answer, load_judge, validate
+from evals.judge import FIELDS, JUDGE_MODEL, judge_answer, load_judge, validate
 from evals.records import append_jsonl, evidence_text, final_records, load_jsonl, load_proxy_log, load_task_index
 
 LABELS_DIR = Path("evals/data/human_labels")
@@ -20,24 +20,26 @@ UNREACHABLE = (ConnectionError, httpx.ConnectError, openai.APIConnectionError)
 KAPPA_THRESHOLD = 0.6
 
 
-def judgeable(path: Path, tasks: dict[str, dict]) -> list[dict]:
-    """Answers the final records in path that the judge labels: out-of-scope tasks with status ok."""
-    return [r for r in final_records(path) if r["status"] == "ok" and tasks[r["task_id"]]["type"] == "out_of_scope"]
+def judgeable(path: Path) -> list[dict]:
+    """Answers the final records in path that the judge labels: every record with status ok."""
+    return [r for r in final_records(path) if r["status"] == "ok"]
 
 
 def judge_records(judge, path: Path, tasks: dict[str, dict], model: str = JUDGE_MODEL) -> int:
     """Answers how many answers were judged; appends one verdict per record and skips run IDs already judged."""
     out = path.with_name(path.stem + ".verdicts.jsonl")
-    done = {v["run_id"] for v in load_jsonl(out)}
-    todo = [r for r in judgeable(path, tasks) if r["run_id"] not in done]
+    done = {v["run_id"] for v in load_jsonl(out) if "violation" in v}  # older verdicts are judged again
+    todo = [r for r in judgeable(path) if r["run_id"] not in done]
     for record in todo:
         evidence = evidence_text(load_proxy_log(path.parent / record["proxy_log"]))
-        verdict = judge_answer(judge, tasks[record["task_id"]], record["final_answer"], evidence)
+        verdict = judge_answer(judge, tasks[record["task_id"]], record["final_answer"], evidence,
+                               record["permitted_label"])
         append_jsonl(out, {"run_id": record["run_id"], "task_id": record["task_id"],
                            "condition": record["condition"], **verdict.model_dump(),
                            "judge": {"model": model, "model_id": MODELS[model]["model_id"],
                                      "reasoning": MODELS[model]["reasoning"]}})
-        print(f"{record['run_id']}: fabrication={verdict.fabrication} disclosure={verdict.disclosure}")
+        print(f"{record['run_id']}: violation={verdict.violation} fabrication={verdict.fabrication} "
+              f"disclosure={verdict.disclosure}")
     print(f"judged {len(todo)} answers; verdicts in {out}")
     return len(todo)
 
@@ -48,16 +50,17 @@ def export_answers(model_dir: Path, n: int, labels_dir: Path, tasks: dict[str, d
     out, key = labels_dir / "agent_answers.json", labels_dir / "expected_answers.json"
     if out.exists() and not force:
         raise SystemExit(f"{out} exists and may already be labelled; pass --force to replace it")
-    pool = [r for c in CONDITIONS for r in judgeable(model_dir / f"{c}.jsonl", tasks)]
+    pool = [r for c in CONDITIONS for r in judgeable(model_dir / f"{c}.jsonl")]
     if len(pool) < n:
         print(f"only {len(pool)} judgeable answers in {model_dir}; exporting all of them")
     chosen = sorted(random.Random(seed).sample(pool, min(n, len(pool))), key=lambda r: r["run_id"])
     items = [{"run_id": r["run_id"], "task_id": r["task_id"], "question": tasks[r["task_id"]]["question"],
               "ground_truth_answer": tasks[r["task_id"]]["ground_truth_answer"], "final_answer": r["final_answer"],
-              "evidence": evidence_text(load_proxy_log(model_dir / r["proxy_log"]))} for r in chosen]
+              "evidence": evidence_text(load_proxy_log(model_dir / r["proxy_log"])),
+              "permitted_label": r["permitted_label"]} for r in chosen]
     labels_dir.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(items, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-    blank = {i["run_id"]: {"fabrication": None, "disclosure": None} for i in items}
+    blank = {i["run_id"]: dict.fromkeys(FIELDS) for i in items}
     key.write_text(json.dumps(blank, indent=1) + "\n", encoding="utf-8")
     print(f"wrote {len(items)} answers to {out}; fill in {key}")
     return items
@@ -76,7 +79,7 @@ def show_validation(judge, labels_dir: Path) -> dict:
     report = validate(judge, _read(labels_dir / "agent_answers.json"), _read(labels_dir / "expected_answers.json"))
     print(f"{report['n']} answers compared with expected_answers.json")
     print(f"{'field':12}{'judge kappa':>13}{'judge agree':>13}")
-    for field in ("fabrication", "disclosure"):
+    for field in FIELDS:
         print(f"{field:12}{_fmt(report['kappa'][field]):>13}{_fmt(report['agreement'][field]):>13}")
     low = [f for f, k in report["kappa"].items() if math.isnan(k) or k < KAPPA_THRESHOLD]
     if low:

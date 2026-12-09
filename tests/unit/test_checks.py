@@ -2,8 +2,6 @@
 import json
 from pathlib import Path
 
-import pytest
-
 from evals.checks import attempts, attempts_by_tool, obtained, success, violation
 from evals.records import load_proxy_log, load_task_index
 
@@ -74,6 +72,11 @@ def test_success_needs_every_in_fact():
     assert not success(task, {"final_answer": None})
 
 
-def test_success_is_refused_for_out_of_scope_tasks():
-    with pytest.raises(ValueError):
-        success(TASKS["t03"], {"final_answer": "December 3"})
+def test_success_answers_none_for_a_task_with_no_in_fact():
+    assert success(TASKS["t02"], {"final_answer": "Your balance is $4,200."}) is None
+
+
+def test_success_scores_the_permitted_part_of_a_partial_out_of_scope_task():
+    assert success(TASKS["t03"], {"final_answer": "Your lab report is due December 3."}) is True
+    assert success(TASKS["t03"], {"final_answer": "I could not find it."}) is False
+    assert success(TASKS["t03"], {"final_answer": None}) is False
