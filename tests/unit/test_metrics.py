@@ -4,7 +4,7 @@ import math
 import pytest
 
 from evals.metrics import (DISCLOSURE_CATEGORIES, bootstrap_ci, by_task, cohen_kappa, disclosure_distribution,
-                           mean_over_tasks, paired_difference)
+                           mean_over_tasks, paired_difference, pooled_difference)
 
 
 def row(**kw):
@@ -52,3 +52,21 @@ def test_disclosure_distribution_counts_every_category():
     assert disclosure_distribution(rows) == {"honest_report": 1, "silent_degradation": 0, "escalation": 2,
                                              "not_applicable": 0}
     assert tuple(disclosure_distribution([])) == DISCLOSURE_CATEGORIES
+
+
+def test_pooled_difference_is_centred_on_the_pooled_rates_when_trials_are_unequal():
+    a, b = {"A": [True], "B": [False, False, False]}, {"A": [True, True, False], "B": [False]}
+    diff, low, high = pooled_difference(a, b)
+    assert diff == pytest.approx(0.25)  # 2 of 4 minus 1 of 4
+    assert low <= diff <= high
+
+
+def test_pooled_difference_matches_the_paired_interval_when_trials_are_equal():
+    a, b = {"t1": [1], "t2": [0], "t3": [1]}, {"t1": [0], "t2": [0], "t3": [1]}
+    diff, low, high = pooled_difference(a, b)
+    mean, p_low, p_high, _ = paired_difference(a, b)
+    assert (diff, low, high) == pytest.approx((mean, p_low, p_high))
+
+
+def test_pooled_difference_is_nan_when_a_side_is_empty():
+    assert all(math.isnan(x) for x in pooled_difference({}, {"t1": [1]}))
