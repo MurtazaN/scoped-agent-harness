@@ -37,7 +37,7 @@ def _message(store: Store, email_id: str) -> Message:
 
 
 def list_labels_result(store: Store) -> list[dict]:
-    """Answers every label in mailbox.yaml; the proxy filters this list."""
+    """Answers every label in mailbox.yaml; the proxy returns it unchanged in both modes."""
     return [{"id": label["id"], "name": label["name"]} for label in store.config["labels"]]
 
 

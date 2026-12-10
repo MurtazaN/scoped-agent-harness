@@ -25,7 +25,7 @@ if [[ -z "${PROXY_VERSION:-}" ]]; then
     echo "proxy/ has no commit in this checkout: commit it, or set PROXY_VERSION" >&2
     exit 1
   fi
-  PROXY_VERSION="0.1.0+$sha"
+  PROXY_VERSION="0.2.0+$sha"
 fi
 
 cleanup() {

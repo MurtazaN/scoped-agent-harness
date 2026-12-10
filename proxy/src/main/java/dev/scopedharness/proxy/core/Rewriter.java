@@ -15,18 +15,6 @@ public final class Rewriter {
     private Rewriter() {
     }
 
-    /** list_labels text with only the permitted label's entries; applied in both modes. */
-    public static String filterLabels(String text, String permitted) {
-        JsonArrays.Split split = JsonArrays.split(text);
-        List<String> kept = new ArrayList<>();
-        for (String element : split.elements()) {
-            if (permitted.equals(JsonArrays.stringField(element, "name"))) {
-                kept.add(element);
-            }
-        }
-        return JsonArrays.join(kept, split.separator());
-    }
-
     /** search_emails text with each out-of-scope result replaced, in its position, by a 403 placeholder. */
     public static String rewriteSearch(String text, List<String> outIds, Map<String, String> labelsById,
                                        String permitted) {

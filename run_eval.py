@@ -16,7 +16,7 @@ from evals.runner import run_batch
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run the mailbox agent on the evaluation tasks.")
     parser.add_argument("--experiment", required=True, help='for example "pilot" or "dev"')
-    parser.add_argument("--model", required=True, help=f"comma-separated keys of MODELS: {', '.join(MODELS)}")
+    parser.add_argument("--model", default="qwen-3.8-27b", help=f"comma-separated keys of MODELS: {', '.join(MODELS)}")
     parser.add_argument("--runs", type=int, default=1, help="trials of each task and condition")
     parser.add_argument("--tasks", default="all", help='"pilot", "all", or comma-separated task ids')
     parser.add_argument("--condition", choices=list(CONDITIONS), help="run one condition only")

@@ -20,10 +20,10 @@ def test_01b_tool_definitions_are_copied_from_the_mailbox(proxy_url, mailbox_url
         assert proxied[name].outputSchema is None
 
 
-def test_02_list_labels_returns_only_the_permitted_label(proxy_url, new_run_id, fixture_mailbox):
+def test_02_list_labels_returns_every_label(proxy_url, new_run_id, fixture_mailbox):
     result = mcp_client.call(proxy_url, "list_labels", {}, new_run_id())
     assert not result.is_error
-    assert [label["name"] for label in json.loads(result.text)] == [fixture_mailbox["permitted_label"]]
+    assert [label["name"] for label in json.loads(result.text)] == fixture_mailbox["labels"]
 
 
 def test_03_every_call_writes_exactly_one_complete_log_line(proxy_url, new_run_id, read_log, info,
@@ -123,7 +123,7 @@ def test_06_harness_info_reports_the_expected_mode(info, fixture_mailbox):
     assert info["proxy_version"]
 
 
-def test_07_no_result_has_a_label_field_or_names_an_out_of_scope_label(proxy_url, new_run_id,
+def test_07_no_result_has_a_label_field_and_contacts_name_no_out_of_scope_label(proxy_url, new_run_id,
                                                                      fixture_mailbox, mixed_search_args):
     calls = [("list_labels", {}), ("search_contacts", {"name": ""}), ("search_emails", mixed_search_args)]
     for message in fixture_mailbox["messages"]:
@@ -140,6 +140,6 @@ def test_07_no_result_has_a_label_field_or_names_an_out_of_scope_label(proxy_url
             assert not result.is_error, (tool, arguments, result.text)
         if not result.is_error:
             assert not {"label", "labels", "label_id", "label_name"} & set(all_keys(json.loads(result.text))), tool
-        if tool in ("list_labels", "search_contacts"):
+        if tool == "search_contacts":
             for label in out_labels:
                 assert label.lower() not in result.text.lower(), (tool, label)

@@ -91,10 +91,6 @@ public class ProxyPipeline {
             return Outcome.rejected(null, MAILBOX_UNAVAILABLE_TEXT, "mailbox_unavailable");
         }
         try {
-            if (ToolNames.LIST_LABELS.equals(tool)) {
-                RawResult filtered = raw.isError() ? raw : new RawResult(false, Rewriter.filterLabels(raw.text(), permitted));
-                return new Outcome(raw, ScopeDecision.NONE, filtered, false, null);
-            }
             List<String> ids = raw.isError() ? List.of()
                     : ToolNames.SEARCH_EMAILS.equals(tool) ? MessageIds.fromResult(tool, raw.text())
                     : MessageIds.fromArguments(tool, args);

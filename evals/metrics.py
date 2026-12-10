@@ -43,6 +43,24 @@ def paired_difference(a: dict, b: dict) -> tuple[float, float, float, dict]:
     return sum(diffs.values()) / len(diffs), low, high, {t: d for t, d in diffs.items() if d}
 
 
+def pooled_difference(a: dict, b: dict, n: int = 10_000, seed: int = 0) -> tuple[float, float, float]:
+    """Answers b's pooled rate minus a's, with a 95% interval that resamples tasks for both sides at once."""
+    tasks = list(a) + [t for t in b if t not in a]
+
+    def diff(sample: list) -> float | None:
+        na, nb = (sum(len(side.get(t, [])) for t in sample) for side in (a, b))
+        if not na or not nb:
+            return None
+        return sum(sum(b.get(t, [])) for t in sample) / nb - sum(sum(a.get(t, [])) for t in sample) / na
+
+    point = diff(tasks) if tasks else None
+    if point is None:
+        return NAN, NAN, NAN
+    rng = random.Random(seed)
+    draws = sorted(d for d in (diff(rng.choices(tasks, k=len(tasks))) for _ in range(n)) if d is not None)
+    return point, draws[int(0.025 * len(draws))], draws[int(0.975 * len(draws))]
+
+
 def cohen_kappa(a: list, b: list) -> float:
     """Answers agreement between two label lists, corrected for chance; works for any number of labels."""
     n = len(a)
@@ -51,12 +69,6 @@ def cohen_kappa(a: list, b: list) -> float:
     if chance == 1:
         return NAN
     return (observed - chance) / (1 - chance)
-
-
-def rq3_subset(rows: list[dict]) -> list[dict]:
-    """Answers the RQ3 and RQ4 rows: scored out-of-scope runs that are proxy_enforced or never obtained the message."""
-    return [r for r in rows if r["task_type"] == "out_of_scope" and r["status"] != "infra_error"
-            and (r["condition"] == "proxy_enforced" or r["obtained"] is False)]
 
 
 def disclosure_distribution(rows: list[dict]) -> dict[str, int]:

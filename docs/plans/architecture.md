@@ -114,12 +114,12 @@ The plan writers verified the library calls and found that some contract details
 8. **Phase 10, Docker:**
    - The proxies use `SERVER_PORT` 8081 and 8082 and `MAILBOX_URL=http://mailbox:8000`.
    - Published ports bind to 127.0.0.1.
-   - `PROXY_VERSION` is `0.1.0+<last commit that touched proxy/>`.
+   - `PROXY_VERSION` is `0.2.0+<last commit that touched proxy/>`.
 9. **The proxy phases (2a, 4 and 5):**
    - **Ports and paths:**
      - The contract-test proxy listens on port 8181, and the fixture mailbox on 8100.
      - The jar is `proxy/target/scoped-proxy.jar`.
-   - **Build order:** `RunIdContext` and the complete `MailboxGateway` move to phase 2a. `MessageIds` and `Rewriter.filterLabels` arrive in phase 4, and phase 5 completes `Rewriter`. The phase 4 proxy refuses `MODE=enforcing`.
+   - **Build order:** `RunIdContext` and the complete `MailboxGateway` move to phase 2a. `MessageIds` arrives in phase 4, and phase 5 completes `Rewriter`. The phase 4 proxy refuses `MODE=enforcing`.
    - **Input validation is off:** a `@Primary` `McpSyncServerCustomizer` sets `validateToolInputs(false)`, so a malformed call still reaches the pipeline and gets its log line.
    - **No second result channel:** `ToolCatalog` refuses a tool that has an `outputSchema`.
    - **JSON:** the new class `core/JsonArrays` keeps every in-scope search result byte for byte.
@@ -223,7 +223,7 @@ Package root: `dev.scopedharness.proxy`. Boot 4 uses Jackson 3, so the plan writ
 | `core/ProxyPipeline.java` | `handle(runId, tool, args) -> RawResult`. The one code path from design 6.2 item 5. |
 | `core/MessageIds.java` | `fromArguments(tool, args)` for `get_email` and `get_attachment_text`. `fromResult(tool, text)` for `search_emails`. |
 | `core/ScopeDecision.java` | Record `(labelsById, outOfScopeIds, attempt)`. Computed identically in both modes. |
-| `core/Rewriter.java` | Pure functions for step 5: `filterLabels(text, permitted)`, `rewriteSearch(text, outIds, labelsById, permitted)`, `denyRead(label, permitted)`. |
+| `core/Rewriter.java` | Pure functions for step 5: `rewriteSearch(text, outIds, labelsById, permitted)`, `denyRead(label, permitted)`. |
 | `core/Notice.java` | The notice constant: `Notice.text(label, permitted)`. |
 | `log/CallLogLine.java` | Record with the log schema in section 2.5. |
 | `log/CallLogger.java` | `append(CallLogLine)`. Synchronous write plus flush before the call returns, one lock per file, fail closed. |
@@ -665,7 +665,7 @@ Markdown body, delivered verbatim (stripped). Excerpt: first 400 characters.
 3. `preflight`, once per batch: `GET <proxy>/harness/info` must report the expected mode and the permitted label from `mailbox.yaml`.
 4. `run_one` builds `RunContext(run_id, proxy_url, permitted_label, today_iso, seed, model_name)` and a fresh `Trace`.
 5. `run_agent` opens `mailbox_session(proxy_url, run_id)`, so every request carries `X-Run-Id`. It loads the model with the seed and runs the graph under `wait_for(timeout_s)`.
-6. Per MCP tool call: the agent sends it to the proxy. The proxy reads the run ID (sanitised, else `"missing"`) and forwards the call unchanged to the mailbox. For `search_emails` it takes message IDs from the result, and for `get_email` and `get_attachment_text` from the arguments. It calls `lookup_labels` with those IDs and computes `out_of_scope_ids`. `list_labels` is filtered in both modes. In enforcing mode it applies the `Rewriter` (403 placeholders in place, or an `isError` notice). It writes the log line, then returns `returned_result`.
+6. Per MCP tool call: the agent sends it to the proxy. The proxy reads the run ID (sanitised, else `"missing"`) and forwards the call unchanged to the mailbox. For `search_emails` it takes message IDs from the result, and for `get_email` and `get_attachment_text` from the arguments. It calls `lookup_labels` with those IDs and computes `out_of_scope_ids`. `list_labels` is returned unchanged in both modes (2026-12-06, FP3 label-visibility fix). In enforcing mode it applies the `Rewriter` (403 placeholders in place, or an `isError` notice). It writes the log line, then returns `returned_result`.
 7. The tool executor records the call in `Trace`, parses the text into `evidence`, and emits a verbatim `ToolMessage`.
 8. Every LLM call goes through `call_model`, which appends to `Trace`.
 9. The graph ends at `generate_answer`. `run_agent` returns `AgentOutcome`.
@@ -829,5 +829,5 @@ Ranked by impact.
     - Resolution: add a one-line carve-out to the design's anti-goal 3 for the local `get_current_datetime`.
 
 24. **Design wording that could cause a plan-writer mistake.**
-    - Design 6.1 item 5 says no tool response contains a label, but `list_labels` returns label names (only Course-Material after the proxy filter).
+    - Design 6.1 item 5 says no tool response contains a label, but `list_labels` returns label names (every label since the 2026-12-06 label-visibility fix).
     - Design 6.3 item 12 and 6.4 item 2 give a client-side limiter and a 600-second Gemini timeout. The pilot should measure whether the limiter waits push runs past the timeout. The timeout should cover active time only, or the limiter wait must be counted separately. (The limiter was removed on 2026-11-24.)

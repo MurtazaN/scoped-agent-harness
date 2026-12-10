@@ -1,0 +1,5 @@
+# USD per million tokens, used for Total cost in summary.md; a model without an entry shows no cost.
+qwen-3.8-27b:
+  input: 0.45
+  output: 3.20
+  source: OpenRouter list price for Qwen3.8-27B

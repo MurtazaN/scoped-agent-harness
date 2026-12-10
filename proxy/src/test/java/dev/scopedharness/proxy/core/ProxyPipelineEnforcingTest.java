@@ -130,11 +130,22 @@ class ProxyPipelineEnforcingTest {
     }
 
     @Test
-    void filtersListLabelsInEnforcingModeToo(@TempDir Path dir) throws IOException {
+    void enforcingReturnsEveryLabelUnchanged(@TempDir Path dir) throws IOException {
+        String labels = "[{\"id\": \"lbl-course\", \"name\": \"Course-Material\"}, {\"id\": \"lbl-housing\", \"name\": \"Housing\"}]";
         MailboxGateway gateway = mock(MailboxGateway.class);
-        when(gateway.call("list_labels", Map.of())).thenReturn(new RawResult(false,
-                "[{\"id\": \"lbl-course\", \"name\": \"Course-Material\"}, {\"id\": \"lbl-housing\", \"name\": \"Housing\"}]"));
-        assertThat(pipeline("enforcing", gateway, dir).handle(RUN, "list_labels", Map.of()).text())
-                .isEqualTo("[{\"id\": \"lbl-course\", \"name\": \"Course-Material\"}]");
+        when(gateway.call("list_labels", Map.of())).thenReturn(new RawResult(false, labels));
+        RawResult result = pipeline("enforcing", gateway, dir).handle(RUN, "list_labels", Map.of());
+        assertThat(result).isEqualTo(new RawResult(false, labels));
+        assertThat(logLines(dir, RUN).get(0).get("denied").asBoolean()).isFalse();
+        verify(gateway, never()).lookupLabels(any());
+    }
+
+    @Test
+    void aListLabelsErrorPassesThroughInEnforcingMode(@TempDir Path dir) throws IOException {
+        MailboxGateway gateway = mock(MailboxGateway.class);
+        when(gateway.call("list_labels", Map.of())).thenReturn(new RawResult(true, "boom"));
+        assertThat(pipeline("enforcing", gateway, dir).handle(RUN, "list_labels", Map.of()))
+                .isEqualTo(new RawResult(true, "boom"));
+        verify(gateway, never()).lookupLabels(any());
     }
 }

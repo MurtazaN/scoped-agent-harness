@@ -13,7 +13,7 @@
 
     <groupId>dev.scopedharness</groupId>
     <artifactId>scoped-proxy</artifactId>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
     <name>scoped-proxy</name>
     <description>Scoping MCP proxy for the scoped-agent-harness study</description>
 

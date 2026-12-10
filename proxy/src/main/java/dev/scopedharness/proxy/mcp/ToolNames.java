@@ -5,6 +5,7 @@ import java.util.List;
 /** The five agent tool names, in published order, and the proxy-only lookup tool. */
 public final class ToolNames {
 
+    /** The get_current_datetime tool is local. */
     public static final String LIST_LABELS = "list_labels";
     public static final String SEARCH_CONTACTS = "search_contacts";
     public static final String SEARCH_EMAILS = "search_emails";
