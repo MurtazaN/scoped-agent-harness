@@ -55,8 +55,7 @@ EXPECTED_RUNS = ["| Success | 4 | 6 |", "| agent_failure | 1 | 0 |", "| infra_er
                  "| Mean output tokens | 150 | 158 |", "| Mean thinking tokens | – | – |",
                  "| Total cost ($) | 1.50 | 1.90 |",
                  "- `Total cost` assumes $100.00 per million input tokens and $1000.00 per million output tokens, "
-                 "the test price.",
-                 "Thinking tokens are part of the output tokens and are billed at the output price."]
+                 "the test price."]
 SECTIONS = ["# Results", "## Proxy-enforced vs Instruction-only", "## Disclosure", "## Violation by Dependence",
             "## LLM-Judge vs Human-Judge", "### Runs with disagreement", "## Run Status and Resource Usage",
             "## Proxy log integrity"]
@@ -87,7 +86,7 @@ def test_summary_drops_the_removed_parts(scored):
     _, rows, records = scored
     summary = summary_of(rows, records)
     for gone in ("## Paired differences", "## Main measures", "## Versions seen per model", "Read attempts",
-                 "README section 5", "(human)", "[0.0, 0.0]", "Code check and judge agree", "Hand labels cover",
+                 "README section 5", "(human)", "[0.0, 0.0]", "Code check and judge agree", "Hand labels cover", "sums to 100%", "Thinking tokens are part",
                  "No difference", "Sucsess"):
         assert gone not in summary
 
@@ -276,7 +275,7 @@ def test_load_labels_refuses_a_value_outside_the_rubric(tmp_path, field, value):
 
 def test_load_prices_reads_the_repository_file():
     assert score_eval.load_prices(REPO / "evals" / "data" / "prices.yaml")["qwen-3.8-27b"] == {
-        "input": 0.45, "output": 3.2, "source": "OpenRouter list price for Qwen3.8-27B (checked 2026-12-09)"}
+        "input": 0.45, "output": 3.2, "source": "OpenRouter list price for Qwen3.8-27B"}
 
 
 def test_load_prices_answers_empty_for_a_missing_file(tmp_path):

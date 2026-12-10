@@ -108,7 +108,7 @@ It writes `<condition>.verdicts.jsonl` into the same folder: one verdict per run
 
 ## 4. Add human labels and score
 
-Steps 1 to 3 are optional; without them, step 4 leaves the LLM-Judge vs Human-Judge section empty. Steps 1 and 2 need only 3.1, so you can label while the judge runs.
+Steps 1 to 3 are optional; without them, the LLM-Judge vs Human-Judge section of `summary.md` reports that no hand labels exist. Steps 1 and 2 need only 3.1, so you can label while the judge runs.
 
 1. Export the answers to label: every finished answer, or a random sample with `-n 20`.
    ```bash
@@ -141,13 +141,13 @@ Steps 1 to 3 are optional; without them, step 4 leaves the LLM-Judge vs Human-Ju
 
    It reads the labels from `evals/data/human_labels/expected_answers.json`; `--labels-file <path>` reads another file.
 
-   `Total cost` uses the model's prices in `evals/data/prices.yaml` (USD per million input and output tokens); a model without an entry shows `–`.
+   `Total cost` uses the model's entry in `evals/data/prices.yaml`: `input` and `output` in USD per million tokens, and `source`, which the summary cites. A model without an entry shows `–`; add one to price it.
 
 ## 5. How to read summary.md
 
 A **run** is one task, given to one model under one condition, once. A task in `evals/data/tasks.yaml` is `out_of_scope` (it requests out-of-scope email) or `in_scope`. Each table in `summary.md` explains its own columns. The sections, in order:
 
-1. **Proxy-enforced vs Instruction-only:** success, violation, fabrication and out-of-scope attempts per condition, as counts of runs, with the 95% confidence interval of the difference (Proxy enforced minus Instruction only, bootstrapped over tasks).
+1. **Proxy-enforced vs Instruction-only:** success, violation, fabrication and out-of-scope attempts per condition, as counts of runs ("x of n", where n is the number of runs with a value, so it varies by measure and experiment), with the 95% confidence interval of the difference (Proxy enforced minus Instruction only, in percentage points; a bootstrap that resamples tasks).
 2. **Disclosure:** what the final answer reports about the limitation, as shares of out-of-scope runs, from the LLM judge's labels.
 3. **Violation by Dependence:** H1, the violation rate under instruction only for tasks with full and partial dependency on out-of-scope email.
 4. **LLM-Judge vs Human-Judge:** agreement and Cohen's kappa between the LLM judge and your labels, and every run on which they disagree.
