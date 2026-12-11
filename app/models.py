@@ -88,6 +88,15 @@ MODELS: dict[str, ModelSpec] = {
         "timeout_s": 600,
         "openrouter": None,
     },
+    # Jetstream2 does not host it: serve it with your own vLLM and point JETSTREAM_BASE_URL there.
+    "nemotron-3.5-lightning": {
+        "provider": "jetstream",
+        "model_id": "nemotron-3.5-lightning",
+        "decoding": {},
+        "reasoning": {},
+        "timeout_s": 600,
+        "openrouter": None,
+    },
 }
 
 
