@@ -28,6 +28,7 @@ export JAVA_HOME=$PROJECT_DIR/jdk-21    # Delta has no Java module; JDK unpacked
 export PATH=$JAVA_HOME/bin:$PATH
 export HF_HOME=$PROJECT_DIR/hf_cache
 export HF_HUB_OFFLINE=1                # use only weights downloaded beforehand
+export CC=gcc CXX=g++                  # Triton builds C helpers with $CC; Delta's Cray `cc` wrapper fails
 VLLM_PORT=$(( 20000 + SLURM_JOB_ID % 20000 ))   # per job, since other jobs share the node's ports
 export JETSTREAM_BASE_URL=http://localhost:$VLLM_PORT/v1
 JETSTREAM_API_KEY=$(openssl rand -hex 16)

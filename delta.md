@@ -182,6 +182,7 @@ vLLM must serve each model under its `MODELS` key (in `app/models.py`), because 
 
 - `--language-model-only` skips loading the vision part of multimodal models, which leaves more GPU memory for requests.
 - The A40 has no native FP8 math, so vLLM stores the weights in FP8 and computes in 16-bit. Its log warns about this once; the warning is expected.
+- `FlashInfer kernels are disabled` is also expected: vLLM falls back to other kernels.
 
 ## A. The whole run with sbatch (recommended)
 
@@ -253,6 +254,7 @@ PORT=$(( 20000 + RANDOM % 20000 ))
 cat > ~/delta_vllm.env <<EOF
 export HF_HOME=/projects/bjff/$USER/hf_cache
 export HF_HUB_OFFLINE=1
+export CC=gcc CXX=g++
 export JAVA_HOME=/projects/bjff/$USER/jdk-21
 export PATH=/projects/bjff/$USER/jdk-21/bin:\$PATH
 export VLLM_PORT=$PORT
@@ -262,7 +264,8 @@ export VLLM_API_KEY=$KEY
 EOF
 chmod 600 ~/delta_vllm.env
 ```
-`VLLM_API_KEY` gives vLLM the key without putting it on the command line, where other users on the node could see it.
+- `VLLM_API_KEY` gives vLLM the key without putting it on the command line, where other users on the node could see it.
+- `CC=gcc` is required. Triton, which vLLM uses to build GPU kernels, compiles a small C helper at startup with the compiler named in `CC`. Delta sets `CC=cc`, the Cray compiler wrapper, which fails with `Error invoking pkg-config!` and stops vLLM with `InductorError: CalledProcessError: Command '['cc', ...driver.c ...]'`.
 
 4. In every terminal:
 ```
