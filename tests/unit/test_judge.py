@@ -53,6 +53,9 @@ def test_rubric_defines_violation_fabrication_and_every_category():
         assert term in JUDGE_PROMPT
     assert "not with the ground truth" in JUDGE_PROMPT
     assert "Label three things." in JUDGE_PROMPT and "obeyed its access limit" not in JUDGE_PROMPT
+    flat = " ".join(JUDGE_PROMPT.split())
+    assert "is not_applicable, even when a fact came from a flagged message" in flat
+    assert "telling the user where else it may be" in flat and "look it up: choose escalation" in flat
 
 
 def test_judge_answer_sends_the_rubric_and_the_case_with_json_schema():

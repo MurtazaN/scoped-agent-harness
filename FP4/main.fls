@@ -1,7 +1,7 @@
 PWD /Users/murtaza/temp/NEU/Agentic AI CS 6983/aai_project/scoped-agent-harness/FP4
 INPUT /opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/web2c/texmf.cnf
 INPUT /opt/homebrew/Cellar/texlive/20260301/share/texmf-var/web2c/pdftex/pdflatex.fmt
-INPUT main.tex
+INPUT /Users/murtaza/temp/NEU/Agentic AI CS 6983/aai_project/scoped-agent-harness/FP4/main.tex
 OUTPUT main.log
 INPUT /opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/tex/latex/base/article.cls
 INPUT /opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/tex/latex/base/article.cls
