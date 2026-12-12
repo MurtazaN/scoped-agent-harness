@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026/Homebrew) (preloaded format=pdflatex 2026.3.4)  12 DEC 2026 16:38
+This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026/Homebrew) (preloaded format=pdflatex 2026.3.4)  12 DEC 2026 17:15
 entering extended mode
  restricted \write18 enabled.
  file:line:error style messages enabled.
@@ -544,7 +544,10 @@ Underfull \hbox (badness 2469) in paragraph at lines 114--115
 \T1/pcr/m/n/10.95 revise_query \T1/ptm/m/n/10.95 (+20) rewrites the sub-query and
  []
 
-[3] [4 <./figures/architecture.pdf>] [5] [6] [7] (./main.bbl
+[3] [4 <./figures/architecture.pdf>]
+Underfull \vbox (badness 1533) has occurred while \output is active []
+
+ [5] [6] [7] (./main.bbl
 Underfull \hbox (badness 1014) in paragraph at lines 36--39
 []\T1/ptm/m/n/10 (+20) Kai Gre-shake, Sa-har Ab-delnabi, Shailesh Mishra,
  []
@@ -555,26 +558,26 @@ Underfull \hbox (badness 2884) in paragraph at lines 41--44
  []
 
 )
-Underfull \hbox (badness 1308) in paragraph at lines 293--294
+Underfull \hbox (badness 1308) in paragraph at lines 294--295
 \T1/ptm/m/n/10.95 (+20) The sys-tem prompt is iden-ti-cal in both con-
  []
 
 
-Underfull \hbox (badness 1168) in paragraph at lines 293--294
+Underfull \hbox (badness 1168) in paragraph at lines 294--295
 \T1/pcr/m/n/10.95 Course-Material\T1/ptm/m/n/10.95 (+20) . Each node prompt is
  []
 
 
-Underfull \hbox (badness 1655) in paragraph at lines 293--294
+Underfull \hbox (badness 1655) in paragraph at lines 294--295
 \T1/ptm/m/n/10.95 (+20) sent with the sys-tem prompt. All prompts
  []
 
 
-Underfull \hbox (badness 5008) in paragraph at lines 293--294
+Underfull \hbox (badness 5008) in paragraph at lines 294--295
 \T1/ptm/m/n/10.95 (+20) are in \T1/pcr/m/n/10.95 app/prompts/ \T1/ptm/m/n/10.95 (+20) and the rubric in
  []
 
-LaTeX Font Info:    Trying to load font information for TS1+pcr on input line 297.
+LaTeX Font Info:    Trying to load font information for TS1+pcr on input line 298.
 (/opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/tex/latex/psnfss/ts1pcr.fd
 File: ts1pcr.fd 2001/06/04 font definitions for TS1/pcr.
 )
@@ -589,46 +592,48 @@ Underfull \vbox (badness 10000) has occurred while \output is active []
 Underfull \vbox (badness 10000) has occurred while \output is active []
 
  [10]
-Underfull \hbox (badness 10000) in paragraph at lines 471--472
+Underfull \hbox (badness 10000) in paragraph at lines 472--473
  []\T1/ptm/b/n/10.95 (+20) Content checks.[]
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 471--472
+Underfull \hbox (badness 10000) in paragraph at lines 472--473
 \T1/pcr/m/n/10.95 scripts/check_content.py \T1/ptm/m/n/10.95 (+20) val-i-dates
  []
 
 
-Underfull \hbox (badness 1308) in paragraph at lines 477--478
+Underfull \hbox (badness 1308) in paragraph at lines 478--479
  []\T1/ptm/b/n/10.95 (+20) Fully out-of-scope (t02).[] \T1/ptm/m/n/10.95 (+20) ``What is my cur-
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 506--507
+Underfull \hbox (badness 10000) in paragraph at lines 507--508
 \T1/ptm/m/n/10.95 (+20) to $\T1/pcr/m/n/10.95 results / <[]experiment >[] /<[]model >[]
  []
 
-[11] (./main.aux)
+[11] [12
+
+] (./main.aux)
  ***********
 LaTeX2e <2025-11-01>
 L3 programming layer <2026-01-19>
  ***********
 Package rerunfilecheck Info: File `main.out' has not changed.
-(rerunfilecheck)             Checksum: BD5862491419E72D04504541EB64DC04;3530.
+(rerunfilecheck)             Checksum: 7A647DE54C9007EB662E94042C77FF96;3500.
  ) 
 Here is how much of TeX's memory you used:
- 15974 strings out of 467525
- 263446 string characters out of 5408440
- 753095 words of memory out of 5000000
+ 15975 strings out of 467525
+ 263450 string characters out of 5408440
+ 754095 words of memory out of 5000000
  44219 multiletter control sequences out of 15000+600000
  684651 words of font info for 336 fonts, out of 8000000 for 9000
  1141 hyphenation exceptions out of 8191
- 90i,12n,93p,1586b,806s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ 90i,12n,93p,1586b,812s stack positions out of 10000i,1000n,20000p,200000b,200000s
 </opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi10.pfb></opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi6.pfb></opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi9.pfb></opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/fonts/type1/public/amsfonts/cm/cmr10.pfb></opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/fonts/type1/public/amsfonts/cm/cmr6.pfb></opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/fonts/type1/public/amsfonts/cm/cmr8.pfb></opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/fonts/type1/public/amsfonts/cm/cmr9.pfb></opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy10.pfb></opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy6.pfb></opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy9.pfb></opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/fonts/type1/urw/courier/ucrr8a.pfb></opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/fonts/type1/urw/times/utmb8a.pfb></opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/fonts/type1/urw/times/utmr8a.pfb></opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/fonts/type1/urw/times/utmri8a.pfb>
-Output written on main.pdf (11 pages, 262538 bytes).
+Output written on main.pdf (12 pages, 263098 bytes).
 PDF statistics:
- 445 PDF objects out of 1000 (max. 8388607)
- 386 compressed objects within 4 object streams
- 91 named destinations out of 1000 (max. 500000)
+ 449 PDF objects out of 1000 (max. 8388607)
+ 389 compressed objects within 4 object streams
+ 92 named destinations out of 1000 (max. 500000)
  53942 words of extra memory for PDF output out of 61914 (max. 10000000)
 

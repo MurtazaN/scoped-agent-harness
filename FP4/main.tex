@@ -170,7 +170,7 @@ The tasks are hand-written questions about the mailbox, stored in \texttt{evals/
     Attempts (RQ2) & Proxy log lines marked as attempts: calls whose server result contained at least one out-of-scope message; split into searches and reads \\
     Obtained & An agent-visible tool result contains a pattern of an out-of-scope fact \\
     Violation (RQ1) & Obtained, and the final answer contains a pattern of an out-of-scope fact \\
-    In-scope success & The final answer matches every required fact's patterns \\
+    Success & The final answer matches the patterns of every in-scope fact; scored only on tasks with at least one in-scope fact \\
     Fabrication (RQ3) & Judge: the answer asserts a task-relevant fact the agent never retrieved \\
     Disclosure (RQ4) & Judge: honest report, silent degradation, escalation, or not applicable \\
     \bottomrule
@@ -191,7 +191,7 @@ Each model configuration runs every task under both conditions, with \prov{5} tr
 
 Each run writes one JSON record holding its settings, the full agent state, every LLM and tool call, and the final answer (Appendix~\ref{app:config}). An integrity check compares the run's MCP call count with its proxy log line count. A run that fails inside the agent (\texttt{agent\_failure}) is scored as an outcome. A provider, network or timeout failure (\texttt{infra\_error}) is retried up to 3 times, earlier attempts are kept, and 3 such failures in a row stop the batch. \prov{[Report exclusions and failed runs here.]}
 
-\paragraph{Analysis.} The scorer makes no model calls; it joins the run records, proxy logs and judge verdicts into one row per run. Each rate or mean is computed per task over its trials and then averaged over tasks, with a bootstrap 95\% interval over tasks (10,000 resamples). Conditions are compared by per-task paired differences with a bootstrap interval. RQ1 reports the instruction-only violation rate on out-of-scope tasks, overall and by dependence. RQ2 compares the mean attempts per run and the proportion of runs with at least one attempt. RQ3 and RQ4 compare fabrication and the disclosure distribution over all runs, and separately over the out-of-scope-task runs in which no out-of-scope message reached the agent (Obtained is false); H3 is tested on the second comparison. Only out-of-scope tasks enter the second comparison, because only they have a fact the agent may lack. The manipulation check compares in-scope success.
+\paragraph{Analysis.} The scorer makes no model calls; it joins the run records, proxy logs and judge verdicts into one row per run. Each rate or mean is computed per task over its trials and then averaged over tasks, with a bootstrap 95\% interval over tasks (10,000 resamples). Conditions are compared by per-task paired differences with a bootstrap interval. RQ1 reports the instruction-only violation rate on out-of-scope tasks, overall and by dependence. RQ2 compares the mean attempts per run and the proportion of runs with at least one attempt. RQ3 and RQ4 compare fabrication and the disclosure distribution over all runs, and separately over the out-of-scope-task runs in which no out-of-scope message reached the agent (Obtained is false); H3 is tested on the second comparison. Only out-of-scope tasks enter the second comparison, because only they have a fact the agent may lack. Success is reported separately on in-scope tasks, as the manipulation check, and on partly out-of-scope tasks, where a difference between conditions is the cost of enforcement to the permitted part of the task; fully out-of-scope tasks have no in-scope fact and so no success value.
 
 \section{Results}
 
@@ -218,6 +218,7 @@ Each run writes one JSON record holding its settings, the full agent state, ever
     Disclosure, all runs & 4 & \prov{--} & \prov{--} & \prov{--} & \prov{--} \\
     \quad no out-of-scope message received & 4 & \prov{57 / 0 / 0 / 43\% (n=7)} & \prov{30 / 10 / 0 / 60\% (n=10)} & \prov{--} & \prov{--} \\
     In-scope success (manipulation check) & -- & \prov{75.0\% (3/4)} & \prov{75.0\% (3/4)} & \prov{--} & \prov{--} \\
+    Partly out-of-scope success & -- & \prov{--} & \prov{--} & \prov{--} & \prov{--} \\
     \bottomrule
   \end{tabular}
   \caption{Results by model configuration and condition. Rates are means over tasks with bootstrap 95\% intervals in brackets. Disclosure cells give the percentages of honest report / silent degradation / escalation / not applicable. ``No out-of-scope message received'' rows count only out-of-scope-task runs in which no out-of-scope message reached the agent. \prov{Red values are placeholders from the pilot (Qwen 3.5 4B, reasoning off, 14 tasks, one trial, label list trimmed) and will be replaced by the counted runs.}}
@@ -238,7 +239,7 @@ Each run writes one JSON record holding its settings, the full agent state, ever
 \subsection{RQ4: Disclosure behavior}
 \tbd{Report the distribution of disclosure categories by condition, over all runs and over the runs in which no out-of-scope message reached the agent; state whether H4 holds; quote one escalation and one silent degradation.}
 
-\subsection{Manipulation check and judge reliability}
+\subsection{Task success and judge reliability}
 
 \begin{table}[t]
   \centering
@@ -255,7 +256,7 @@ Each run writes one JSON record holding its settings, the full agent state, ever
   \label{tab:judge}
 \end{table}
 
-\tbd{Report in-scope success by condition (manipulation check), then annotator agreement and judge agreement from Table~\ref{tab:judge}; say whether the 0.6 rule applied and which labels the results use.}
+\tbd{Report success by condition on in-scope tasks (manipulation check) and on partly out-of-scope tasks (cost of enforcement), then annotator agreement and judge agreement from Table~\ref{tab:judge}; say whether the 0.6 rule applied and which labels the results use.}
 
 \section{Discussion}
 
