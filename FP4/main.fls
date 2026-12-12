@@ -1,7 +1,7 @@
 PWD /Users/murtaza/temp/NEU/Agentic AI CS 6983/aai_project/scoped-agent-harness/FP4
 INPUT /opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/web2c/texmf.cnf
 INPUT /opt/homebrew/Cellar/texlive/20260301/share/texmf-var/web2c/pdftex/pdflatex.fmt
-INPUT /Users/murtaza/temp/NEU/Agentic AI CS 6983/aai_project/scoped-agent-harness/FP4/main.tex
+INPUT main.tex
 OUTPUT main.log
 INPUT /opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/tex/latex/base/article.cls
 INPUT /opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/tex/latex/base/article.cls
@@ -238,6 +238,9 @@ INPUT /opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/fonts/vf/adobe/time
 INPUT /opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/fonts/tfm/adobe/times/ptmr8r.tfm
 INPUT /opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/fonts/vf/adobe/courier/pcrr8t.vf
 INPUT /opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/fonts/tfm/adobe/courier/pcrr8r.tfm
+INPUT /opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/fonts/tfm/adobe/times/ptmri8t.tfm
+INPUT /opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/fonts/vf/adobe/times/ptmri8t.vf
+INPUT /opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/fonts/tfm/adobe/times/ptmri8r.tfm
 INPUT ./main.bbl
 INPUT ./main.bbl
 INPUT main.bbl

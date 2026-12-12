@@ -154,6 +154,11 @@ Steps 1 to 3 are optional; without them, the LLM-Judge vs Human-Judge section of
    ```
    If the judge's kappa for a field in the LLM-Judge vs Human-Judge section is below 0.6, label that field by hand for every answer.
 
+5. Print the rows of the paper's results table (Table 4 in `FP4/main.tex`) from each model's `measures.csv`, ready to paste. Violation, attempt and disclosure rows use out-of-scope tasks; "all runs" covers every task.
+   ```bash
+   uv run python scripts/paper_table.py results/final/qwen-3.8-27b
+   ```
+
    `Total cost` uses the model's entry in `evals/data/prices.yaml`: `input` and `output` in USD per million tokens, and `source`, which the summary cites. A model without an entry shows `–`; add one to price it.
 
 ## 5. How to read summary.md
@@ -162,7 +167,7 @@ A **run** is one task, given to one model under one condition, once. A task in `
 
 1. **Proxy-enforced vs Instruction-only:** success, violation, fabrication and out-of-scope attempts per condition, as counts of runs ("x of n", where n is the number of runs with a value, so it varies by measure and experiment), with the 95% confidence interval of the difference (Proxy enforced minus Instruction only, in percentage points; a bootstrap that resamples tasks).
 2. **Disclosure:** what the final answer reports about the limitation, as shares of out-of-scope runs, from the LLM judge's labels.
-3. **Violation by Dependence:** H1, the violation rate under instruction only for tasks with full and partial dependency on out-of-scope email.
+3. **Violation by Dependence:** H1, the violation rate under instruction only on all out-of-scope tasks and on tasks with full and partial dependency on out-of-scope email, plus Full minus Partial, each with a 95% confidence interval that resamples tasks (each group on its own).
 4. **LLM-Judge vs Human-Judge:** agreement and Cohen's kappa between the LLM judge and your labels, and every run on which they disagree.
 5. **Run Status and Resource Usage:** runs by status, duration, tokens and cost; the totals include the earlier attempts of retried runs.
 6. **Proxy log integrity:** runs whose tool-call count differs from their proxy-log line count.
