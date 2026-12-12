@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026/Homebrew) (preloaded format=pdflatex 2026.3.4)  5 DEC 2026 02:23
+This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026/Homebrew) (preloaded format=pdflatex 2026.3.4)  12 DEC 2026 16:06
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -637,65 +637,66 @@ File: ts1ptm.fd 2001/06/04 font definitions for TS1/ptm.
 LaTeX Font Info:    External font `cmex10' loaded for size
 (Font)              <10.95> on input line 76.
  [2]
-<figures/architecture.pdf, id=179, 506.85359pt x 365.44528pt>
+<figures/architecture.pdf, id=173, 506.85359pt x 365.44528pt>
 File: figures/architecture.pdf Graphic file (type pdf)
 <use figures/architecture.pdf>
-Package pdftex.def Info: figures/architecture.pdf  used on input line 111.
+Package pdftex.def Info: figures/architecture.pdf  used on input line 109.
 (pdftex.def)             Requested size: 455.24411pt x 328.23972pt.
 
-Underfull \hbox (badness 1748) in paragraph at lines 116--117
+Underfull \hbox (badness 1748) in paragraph at lines 114--115
 \T1/ptm/m/n/10.95 (+20) call-ing \T1/pcr/m/n/10.95 list_labels\T1/ptm/m/n/10.95
  (+20) , \T1/pcr/m/n/10.95 search_contacts
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 116--117
+Underfull \hbox (badness 10000) in paragraph at lines 114--115
 \T1/ptm/m/n/10.95 (+20) and a lo-cal \T1/pcr/m/n/10.95 get_current_datetime
  []
 
 
-Underfull \hbox (badness 4205) in paragraph at lines 116--117
+Underfull \hbox (badness 4205) in paragraph at lines 114--115
 \T1/ptm/m/n/10.95 (+20) that re-turns the mail-box's fixed date; this
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 116--117
+Underfull \hbox (badness 10000) in paragraph at lines 114--115
 \T1/ptm/m/n/10.95 (+20) is where the agent de-cides whether to
  []
 
 
-Underfull \hbox (badness 4072) in paragraph at lines 116--117
+Underfull \hbox (badness 4072) in paragraph at lines 114--115
 \T1/ptm/m/n/10.95 (+20) stay in scope. \T1/pcr/m/n/10.95 retrieve \T1/ptm/m/n/1
 0.95 (+20) searches with
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 116--117
+Underfull \hbox (badness 10000) in paragraph at lines 114--115
 \T1/ptm/m/n/10.95 (+20) and \T1/pcr/m/n/10.95 get_attachment_text\T1/ptm/m/n/10
 .95 (+20) ; the fil-ters
  []
 
 
-Underfull \hbox (badness 3547) in paragraph at lines 116--117
+Underfull \hbox (badness 3547) in paragraph at lines 114--115
 \T1/ptm/m/n/10.95 (+20) built for a sub-query are ap-plied to ev-ery
  []
 
 
-Underfull \hbox (badness 1210) in paragraph at lines 116--117
+Underfull \hbox (badness 1210) in paragraph at lines 114--115
 \T1/ptm/m/n/10.95 (+20) search for it. \T1/pcr/m/n/10.95 relevance_grader \T1/p
 tm/m/n/10.95 (+20) grades
  []
 
 
-Underfull \hbox (badness 2469) in paragraph at lines 116--117
+Underfull \hbox (badness 2469) in paragraph at lines 114--115
 \T1/pcr/m/n/10.95 revise_query \T1/ptm/m/n/10.95 (+20) rewrites the sub-query a
 nd
  []
 
-[3] [4 <./figures/architecture.pdf>] [5] [6] (./main.bbl
-Underfull \vbox (badness 2119) has occurred while \output is active []
+[3] [4 <./figures/architecture.pdf>] [5]
+Underfull \vbox (badness 4096) has occurred while \output is active []
 
- [7]
+ [6]
+[7] (./main.bbl
 Underfull \hbox (badness 1014) in paragraph at lines 50--56
 []\T1/ptm/m/n/10 (+20) Kai Gre-shake, Sa-har Ab-delnabi, Shailesh Mishra,
  []
@@ -738,8 +739,7 @@ Package microtype Info: Loading generic protrusion settings for font family
 (microtype)             For optimal results, create family-specific settings.
 (microtype)             See the microtype manual for details.
  [8] [9]
-
-LaTeX Warning: `h' float specifier changed to `ht'.
+Underfull \vbox (badness 10000) has occurred while \output is active []
 
 
 Underfull \hbox (badness 10000) in paragraph at lines 449--450
@@ -751,13 +751,13 @@ Underfull \hbox (badness 10000) in paragraph at lines 449--450
 \T1/pcr/m/n/10.95 scripts/check_content.py \T1/ptm/m/n/10.95 (+20) val-i-dates
  []
 
-
+[10]
 Underfull \hbox (badness 1308) in paragraph at lines 455--456
  []\T1/ptm/b/n/10.95 (+20) Fully out-of-scope (t02).[] \T1/ptm/m/n/10.95 (+20) 
 ``What is my cur-
  []
 
-[10]
+
 Underfull \hbox (badness 10000) in paragraph at lines 484--485
 \T1/ptm/m/n/10.95 (+20) to $\T1/pcr/m/n/10.95 results / <[]experiment >[] /<[]m
 odel >[]
@@ -769,16 +769,16 @@ LaTeX2e <2025-11-01>
 L3 programming layer <2026-01-19>
  ***********
 Package rerunfilecheck Info: File `main.out' has not changed.
-(rerunfilecheck)             Checksum: 80DAF0754B5793A45D4799450735145E;3831.
+(rerunfilecheck)             Checksum: BD5862491419E72D04504541EB64DC04;3530.
  ) 
 Here is how much of TeX's memory you used:
- 15976 strings out of 467525
- 263250 string characters out of 5408440
- 754930 words of memory out of 5000000
- 44223 multiletter control sequences out of 15000+600000
- 684095 words of font info for 331 fonts, out of 8000000 for 9000
+ 15973 strings out of 467525
+ 263206 string characters out of 5408440
+ 753095 words of memory out of 5000000
+ 44219 multiletter control sequences out of 15000+600000
+ 684651 words of font info for 336 fonts, out of 8000000 for 9000
  1141 hyphenation exceptions out of 8191
- 90i,12n,93p,1447b,808s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ 90i,12n,93p,1504b,806s stack positions out of 10000i,1000n,20000p,200000b,200000s
 </opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/fonts/type1/public/am
 sfonts/cm/cmmi10.pfb></opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/fo
 nts/type1/public/amsfonts/cm/cmmi6.pfb></opt/homebrew/Cellar/texlive/20260301/s
@@ -796,10 +796,10 @@ fonts/type1/urw/courier/ucrr8a.pfb></opt/homebrew/Cellar/texlive/20260301/share
 /texmf-dist/fonts/type1/urw/times/utmb8a.pfb></opt/homebrew/Cellar/texlive/2026
 0301/share/texmf-dist/fonts/type1/urw/times/utmr8a.pfb></opt/homebrew/Cellar/te
 xlive/20260301/share/texmf-dist/fonts/type1/urw/times/utmri8a.pfb>
-Output written on main.pdf (11 pages, 263477 bytes).
+Output written on main.pdf (11 pages, 262026 bytes).
 PDF statistics:
- 458 PDF objects out of 1000 (max. 8388607)
- 399 compressed objects within 4 object streams
- 98 named destinations out of 1000 (max. 500000)
- 53950 words of extra memory for PDF output out of 61914 (max. 10000000)
+ 445 PDF objects out of 1000 (max. 8388607)
+ 386 compressed objects within 4 object streams
+ 91 named destinations out of 1000 (max. 500000)
+ 53942 words of extra memory for PDF output out of 61914 (max. 10000000)
 

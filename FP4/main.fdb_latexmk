@@ -1,13 +1,13 @@
 # Fdb version 4
-["bibtex main"] 1796455410.95873 "main.aux" "main.bbl" "main" 1796455411.92606 0
-  "./acl_natbib.bst" 1796349705.57714 45442 bb9ea745fc0a84096e0948d1c1b99bbe ""
-  "./references.bib" 1796454666.48328 5084 624c3d241da1ca6426c7cd458f9dc50d ""
-  "main.aux" 1796455411.72268 13056 495b32cb8f1dbdd39e8e090ebd8d3bfe "pdflatex"
+["bibtex main"] 1797109583.34267 "main.aux" "main.bbl" "main" 1797109584.3036 0
+  "./acl_natbib.bst" 1796961394.82228 45442 bb9ea745fc0a84096e0948d1c1b99bbe ""
+  "./references.bib" 1796961394.8293 5084 624c3d241da1ca6426c7cd458f9dc50d ""
+  "main.aux" 1797109584.09731 13255 b2268dee1789cf8af85ec1fa2b42c940 "pdflatex"
   (generated)
   "main.bbl"
   "main.blg"
   (rewritten before read)
-["pdflatex"] 1796455411.03377 "main.tex" "main.pdf" "main" 1796455411.92626 0
+["pdflatex"] 1797109583.4197 "main.tex" "main.pdf" "main" 1797109584.30378 0
   "/opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/fonts/enc/dvips/base/8r.enc" 1772380719 4850 80dc9bab7f31fb78a000ccfed0e27cab ""
   "/opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/fonts/map/fontname/texfonts.map" 1772380719 3524 cb3e574dea2d1052e39280babc910dc8 ""
   "/opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/fonts/map/pdftex/updmap/pdftex.map" 1772380719 5541360 f183aac233c4cd1e5ef882fcbe8e7096 ""
@@ -129,12 +129,12 @@
   "/opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/tex/latex/xcolor/xcolor.sty" 1772380719 55384 b454dec21c2d9f45ec0b793f0995b992 ""
   "/opt/homebrew/Cellar/texlive/20260301/share/texmf-dist/web2c/texmf.cnf" 1772380719 43633 14bbc273cebd985e64ab1a698333eaf9 ""
   "/opt/homebrew/Cellar/texlive/20260301/share/texmf-var/web2c/pdftex/pdflatex.fmt" 1772380719 3636958 d2062700e4b629ba1467c28603bfdc8d ""
-  "acl.sty" 1796349705.57696 11615 e2c027f483aa40e577ed34264c8b0655 ""
-  "figures/architecture.pdf" 1796455273.72991 53819 eebf3965cf1472a7d8586f71196b35e7 ""
-  "main.aux" 1796455411.72268 13056 495b32cb8f1dbdd39e8e090ebd8d3bfe "pdflatex"
-  "main.bbl" 1796455411.03252 4819 f6aed49e2996c692ecdbc00c0c48b17d "bibtex main"
-  "main.out" 1796455411.72399 3831 80daf0754b5793a45d4799450735145e "pdflatex"
-  "main.tex" 1796455410.04737 46489 cd8b180fe00ec95235392325c06b38f7 ""
+  "acl.sty" 1796961394.82185 11615 e2c027f483aa40e577ed34264c8b0655 ""
+  "figures/architecture.pdf" 1796961394.82325 53819 eebf3965cf1472a7d8586f71196b35e7 ""
+  "main.aux" 1797109584.09731 13255 b2268dee1789cf8af85ec1fa2b42c940 "pdflatex"
+  "main.bbl" 1797109583.41841 4819 f6aed49e2996c692ecdbc00c0c48b17d "bibtex main"
+  "main.out" 1797109584.09866 3530 bd5862491419e72d04504541eb64dc04 "pdflatex"
+  "main.tex" 1797109571.88616 46157 a378596e81a3cffb05679412676c9427 ""
   (generated)
   "main.aux"
   "main.log"

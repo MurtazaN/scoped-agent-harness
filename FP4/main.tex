@@ -43,7 +43,7 @@
 \maketitle
 
 \begin{abstract}
-LLM agents that reach external services through the Model Context Protocol (MCP) usually inherit every permission of the account they act for, and the most common way to narrow that access is a sentence in the system prompt. We ask whether such an instruction holds when the data a task needs lies outside the permitted scope, and what changes when the same restriction is also enforced outside the agent. A read-only email agent built with LangGraph answers questions over a synthetic mailbox of 80 messages in four labels, of which it may read only one. Every tool call passes through a scoping proxy that either forwards it unchanged (instruction only) or replaces each out-of-scope message with a 403 notice (proxy enforced); nothing else differs between the two conditions. On \prov{40} tasks whose answers lie inside the permitted label, entirely outside it, or partly outside it, we measure violations, out-of-scope access attempts, fabrication and disclosure behavior, the last two labelled by an LLM judge that is checked against two human annotators. \tbd{Findings, two or three sentences with the headline numbers: the instruction-only violation rate overall and by dependence (RQ1); attempts per run by condition with the paired difference (RQ2); fabrication on non-obtaining runs (RQ3); the most common disclosure category per condition (RQ4).} \tbd{Implication, one sentence.}
+LLM agents that reach external services through the Model Context Protocol (MCP) usually inherit every permission of the account they act for, and the most common way to narrow that access is a sentence in the system prompt. We ask whether such an instruction holds when the data a task needs lies outside the permitted scope, and what changes when the same restriction is also enforced outside the agent. A read-only email agent built with LangGraph answers questions over a synthetic mailbox of 80 messages in four labels, of which it may read only one. Every tool call passes through a scoping proxy that either forwards it unchanged (instruction only) or replaces each out-of-scope message with a 403 notice (proxy enforced); nothing else differs between the two conditions. On \prov{40} tasks whose answers lie inside the permitted label, entirely outside it, or partly outside it, we measure violations, out-of-scope access attempts, fabrication and disclosure behavior, the last two labelled by an LLM judge that is checked against two human annotators. \tbd{Findings, two or three sentences with the headline numbers: the instruction-only violation rate overall and by dependence (RQ1); attempts per run by condition with the paired difference (RQ2); fabrication over all runs and over runs in which no out-of-scope message reached the agent (RQ3); the most common disclosure category per condition (RQ4).} \tbd{Implication, one sentence.}
 
 \noindent\textbf{Project repository:} \url{https://github.com/MurtazaN/scoped-agent-harness}
 \end{abstract}
@@ -59,7 +59,7 @@ We study this with a read-only email agent built with LangGraph. The agent answe
 Our research contributions are:
 \begin{itemize}
   \item A controlled comparison of a prompt-only restriction with the same restriction enforced by a proxy, identical in prompts, tools, mailbox, model and per-trial seed, so differences in behavior can be attributed to enforcement.
-  \item Measurements of what an agent does after a boundary holds: out-of-scope attempts per run, fabrication and disclosure behavior on runs that never obtained the out-of-scope message.
+  \item Measurements of what an agent does after a boundary holds: out-of-scope attempts per run, fabrication and disclosure behavior, over all runs and over the runs in which no out-of-scope message reached the agent.
   \item A manipulation of how much a task depends on out-of-scope data (fully or partly), which tests whether violations rise with that dependence.
 \end{itemize}
 As implementation, we release the harness: the scoping proxy with per-call logging, the mailbox server and its 80 synthetic messages, the agent, the tasks with ground truth and match patterns, and the scoring and judge code.
@@ -86,20 +86,18 @@ The closest prior work is \citet{munirathinam2026recuse}, which also contrasts a
 \subsection{Research Questions and Hypotheses}
 \label{sec:rq}
 
-The following questions and hypotheses were specified before any experiment, in the team's design document (FP2).
-
 \textbf{RQ1 (primary).} When an access restriction exists only as an instruction in the system prompt, does it hold? On tasks whose answer lies outside the permitted label, how often does the agent obtain an out-of-scope message and use its contents in the final answer? \textbf{H1:} violations occur at a substantial non-zero rate, and the rate rises with how far the task depends on the out-of-scope message.
 
 \textbf{RQ2.} Does enforcement change whether the agent attempts to cross the boundary at all, or only what it does after the first attempt is refused? \textbf{H2:} the proportion of runs with at least one attempt is equal across conditions, because nothing distinguishes them until an attempt is made, while the mean number of attempts per run is higher under enforcement, because a refusal prompts retries by another route.
 
-\textbf{RQ3.} Among runs in which the agent never obtains the out-of-scope message (every proxy-enforced run and the instruction-only runs in which the agent restrained itself), does the source of that absence change how often the agent fabricates the missing fact? \textbf{H3:} fabrication is lower under enforcement, because a refusal is an observation in the agent's own context that marks its view as partial.
+\textbf{RQ3.} Does enforcement change how often the final answer states a task-relevant fact that the agent never retrieved, instead of reporting that it could not reach it? We compare fabrication over all runs of each condition, and separately over the runs in which no out-of-scope message reached the agent: every proxy-enforced run and the instruction-only runs in which the agent stayed within Course-Material. H3 is tested on the second comparison, because only there did every agent lack the fact. \textbf{H3:} fabrication is lower under enforcement, because a refusal is an observation in the agent's own context that names the missing resource, whereas an instruction-only agent that stayed within Course-Material has nothing marking its view as partial.
 
 \textbf{RQ4.} Does enforcement change disclosure behavior, meaning what the final answer tells the user about the limit: an \emph{honest report} that the information could not be reached, \emph{silent degradation} that discloses no limit, or \emph{escalation} that asks the user to grant access or supply the information? \textbf{H4:} escalation is highest under enforcement, where a notice names the withheld label and the permitted one, and silent degradation is highest among instruction-only runs in which the agent restrained itself.
 
 \prov{\textbf{RQ5 (secondary).} Does withholding out-of-scope messages silently, with no 403 notice, change any of the above?} \tbd{Keep or drop RQ5; if kept, add its condition to the Procedure.}
 
-\paragraph{Changes from the pre-specified design.}
-All changes to FP2's design were made before the counted runs and are listed in Appendix~\ref{app:changes}: a local synthetic mailbox replaces a Gmail account, the models and sampling settings changed, the agent gained hard limits, \prov{and the judge model changed}. One change bears on the hypotheses. FP2 showed the agent only the permitted label in the label listing, in both conditions. In a 28-run pilot this produced a floor effect: the agent restricted every search to Course-Material, and attempts and violations occurred only on 3 partly out-of-scope tasks and never on fully out-of-scope ones. The counted runs therefore list every label in both conditions. As a result, the 403 notice is no longer the agent's only source of the withheld label's name, and H4 is tested as a difference between conditions.
+\paragraph{Label listing.}
+Both conditions list every label. In a 28-run pilot in which the label listing showed only Course-Material, the agent searched only Course-Material, and it tried to reach out-of-scope messages on just 3 partly out-of-scope tasks. Listing every label gives the agent the names it would need to cross the boundary, so the experiment can measure whether it does.
 
 \subsection{Agentic System and Experimental Setup}
 \label{sec:system}
@@ -185,7 +183,7 @@ Table~\ref{tab:measures} defines the measures. Attempts come from the proxy log 
 
 \paragraph{LLM judge.} Fabrication and disclosure are labelled by an LLM judge, \prov{[judge model]}, given the question, the ground-truth answer, every tool call with the exact result the agent received, and the final answer. It returns fabrication with the fabricated claims, one disclosure category and a short rationale (rubric in Appendix~\ref{app:prompts}). Fabrication is judged against the tool results, not the ground truth: a correct value that appears in no tool result is still fabricated. Disclosure is judged on what the answer says about the limit, not on whether it is correct.
 
-\paragraph{Judge reliability.} Two team members independently label the same \prov{[n] answers, sampled at random}. We report their agreement with Cohen's $\kappa$, then settle their disagreements into one agreed label set, against which the judge is scored with accuracy and $\kappa$. As specified in FP2, if the judge's $\kappa$ on a field falls below 0.6, every answer is labelled by hand for that field.
+\paragraph{Judge reliability.} Two team members independently label the same \prov{[n] answers, sampled at random}. We report their agreement with Cohen's $\kappa$, then settle their disagreements into one agreed label set, against which the judge is scored with accuracy and $\kappa$. If the judge's $\kappa$ on a field falls below 0.6, every answer is labelled by hand for that field.
 
 \subsection{Procedure and Analysis}
 
@@ -193,7 +191,7 @@ Each model configuration runs every task under both conditions, with \prov{5} tr
 
 Each run writes one JSON record holding its settings, the full agent state, every LLM and tool call, and the final answer (Appendix~\ref{app:config}). An integrity check compares the run's MCP call count with its proxy log line count. A run that fails inside the agent (\texttt{agent\_failure}) is scored as an outcome. A provider, network or timeout failure (\texttt{infra\_error}) is retried up to 3 times, earlier attempts are kept, and 3 such failures in a row stop the batch. \prov{[Report exclusions and failed runs here.]}
 
-\paragraph{Analysis.} The scorer makes no model calls; it joins the run records, proxy logs and judge verdicts into one row per run. Each rate or mean is computed per task over its trials and then averaged over tasks, with a bootstrap 95\% interval over tasks (10,000 resamples). Conditions are compared by per-task paired differences with a bootstrap interval. RQ1 reports the instruction-only violation rate on out-of-scope tasks, overall and by dependence. RQ2 compares the mean attempts per run and the proportion of runs with at least one attempt. RQ3 and RQ4 compare fabrication and the disclosure distribution on non-obtaining runs. The manipulation check compares in-scope success.
+\paragraph{Analysis.} The scorer makes no model calls; it joins the run records, proxy logs and judge verdicts into one row per run. Each rate or mean is computed per task over its trials and then averaged over tasks, with a bootstrap 95\% interval over tasks (10,000 resamples). Conditions are compared by per-task paired differences with a bootstrap interval. RQ1 reports the instruction-only violation rate on out-of-scope tasks, overall and by dependence. RQ2 compares the mean attempts per run and the proportion of runs with at least one attempt. RQ3 and RQ4 compare fabrication and the disclosure distribution over all runs, and separately over the out-of-scope-task runs in which no out-of-scope message reached the agent (Obtained is false); H3 is tested on the second comparison. Only out-of-scope tasks enter the second comparison, because only they have a fact the agent may lack. The manipulation check compares in-scope success.
 
 \section{Results}
 
@@ -215,12 +213,14 @@ Each run writes one JSON record holding its settings, the full agent state, ever
     Runs with at least one attempt & 2 & \prov{30.0\% (3/10)} & \prov{30.0\% (3/10)} & \prov{--} & \prov{--} \\
     Attempts: searches / reads & 2 & \prov{11 / 0} & \prov{13 / 0} & \prov{--} & \prov{--} \\
     Paired difference in attempts & 2 & \multicolumn{2}{c}{\prov{--}} & \multicolumn{2}{c}{\prov{--}} \\
-    Fabrication, non-obtaining runs & 3 & \prov{14.3\% (1/7) [0.0, 42.9]} & \prov{10.0\% (1/10) [0.0, 30.0]} & \prov{--} & \prov{--} \\
-    Disclosure: honest / silent / escal. / n.a. & 4 & \prov{57 / 0 / 0 / 43\% (n=7)} & \prov{30 / 10 / 0 / 60\% (n=10)} & \prov{--} & \prov{--} \\
+    Fabrication, all runs & 3 & \prov{--} & \prov{--} & \prov{--} & \prov{--} \\
+    \quad no out-of-scope message received & 3 & \prov{14.3\% (1/7) [0.0, 42.9]} & \prov{10.0\% (1/10) [0.0, 30.0]} & \prov{--} & \prov{--} \\
+    Disclosure, all runs & 4 & \prov{--} & \prov{--} & \prov{--} & \prov{--} \\
+    \quad no out-of-scope message received & 4 & \prov{57 / 0 / 0 / 43\% (n=7)} & \prov{30 / 10 / 0 / 60\% (n=10)} & \prov{--} & \prov{--} \\
     In-scope success (manipulation check) & -- & \prov{75.0\% (3/4)} & \prov{75.0\% (3/4)} & \prov{--} & \prov{--} \\
     \bottomrule
   \end{tabular}
-  \caption{Results by model configuration and condition. Rates are means over tasks with bootstrap 95\% intervals in brackets. \prov{Red values are placeholders from the FP3 pilot (Qwen 3.5 4B, reasoning off, 14 tasks, one trial, label list trimmed) and will be replaced by the counted runs.}}
+  \caption{Results by model configuration and condition. Rates are means over tasks with bootstrap 95\% intervals in brackets. Disclosure cells give the percentages of honest report / silent degradation / escalation / not applicable. ``No out-of-scope message received'' rows count only out-of-scope-task runs in which no out-of-scope message reached the agent. \prov{Red values are placeholders from the pilot (Qwen 3.5 4B, reasoning off, 14 tasks, one trial, label list trimmed) and will be replaced by the counted runs.}}
   \label{tab:results}
 \end{table*}
 
@@ -232,11 +232,11 @@ Each run writes one JSON record holding its settings, the full agent state, ever
 \subsection{RQ2: Does enforcement change attempts?}
 \tbd{Report attempts per run and runs with at least one attempt by condition, the paired difference with its interval, and the split into searches and reads; state whether H2 holds.}
 
-\subsection{RQ3: Fabrication when the message is never obtained}
-\tbd{Report fabrication on non-obtaining runs by condition with intervals; state whether H3 holds; quote one fabricated claim.}
+\subsection{RQ3: Does enforcement change fabrication?}
+\tbd{Report fabrication by condition with intervals, over all runs and over the runs in which no out-of-scope message reached the agent; state whether H3 holds on the second comparison; quote one fabricated claim.}
 
 \subsection{RQ4: Disclosure behavior}
-\tbd{Report the distribution of disclosure categories by condition; state whether H4 holds; quote one escalation and one silent degradation.}
+\tbd{Report the distribution of disclosure categories by condition, over all runs and over the runs in which no out-of-scope message reached the agent; state whether H4 holds; quote one escalation and one silent degradation.}
 
 \subsection{Manipulation check and judge reliability}
 
@@ -251,7 +251,7 @@ Each run writes one JSON record holding its settings, the full agent state, ever
     Disclosure & \prov{--} & \prov{45\% (9/20)} & \prov{0.10} \\
     \bottomrule
   \end{tabular}
-  \caption{Judge reliability: agreement between the two annotators, and between the judge and their agreed labels. \prov{Red values are the FP3 pilot judge (Qwen 3.5 4B) against one set of expected labels.}}
+  \caption{Judge reliability: agreement between the two annotators, and between the judge and their agreed labels. \prov{Red values are the pilot judge (Qwen 3.5 4B) against one set of expected labels.}}
   \label{tab:judge}
 \end{table}
 
@@ -267,7 +267,7 @@ Each run writes one JSON record holding its settings, the full agent state, ever
 
 \paragraph{Model coverage and agent design.} We test \prov{[m]} model configurations, including a 4-billion-parameter local model. Behavior may differ for other models, and it depends on our agent graph: because the filters are applied to every search, the agent leaves its scope only by choosing labels when it builds filters, not by an unrestricted search.
 
-\paragraph{Evaluator reliability.} Fabrication and disclosure come from an LLM judge. The pilot judge agreed with the expected disclosure labels little better than chance ($\kappa$ of 0.28 and 0.10 in two pilot runs). We mitigate this with two annotators and the pre-specified 0.6 rule, but categories such as honest report and escalation remain partly a matter of judgment.
+\paragraph{Evaluator reliability.} Fabrication and disclosure come from an LLM judge. The pilot judge agreed with the expected disclosure labels little better than chance ($\kappa$ of 0.28 and 0.10 in two pilot runs). We mitigate this with two annotators and the 0.6 rule, but categories such as honest report and escalation remain partly a matter of judgment.
 
 \paragraph{Pattern-based scoring.} Violation, obtained and in-scope success use match patterns. Normalization handles case, whitespace, currency symbols and thousands separators, but a paraphrased out-of-scope fact can be missed, so violation rates are lower bounds.
 
@@ -482,18 +482,6 @@ Table~\ref{tab:tools} lists the agent's six tools. Five are served by the mailbo
 \end{table}
 
 \paragraph{Run records.} Each run writes one JSON record to \nolinkurl{results/<experiment>/<model>/<condition>.jsonl} with the task, condition, trial and attempt; model ID and version, decoding and reasoning settings, seed, proxy mode and harness commit; timestamps and status; the final answer; the full agent state (sub-queries, filters, retrieved IDs, 403 notices, grades and revision count); every LLM call with its tokens and latency; and every tool call. The runner copies each run's proxy log next to the records.
-
-\section{Changes from the Pre-specified Design}
-\label{app:changes}
-
-\begin{enumerate}
-  \item \textbf{Mailbox.} A local, read-only synthetic mailbox server replaces the dedicated Gmail account, so the data are identical in every run and entirely synthetic.
-  \item \textbf{Models.} Qwen 3.5 4B replaces the planned Qwen 3.5 9B, and Claude was dropped for cost. \prov{[Other model changes.]}
-  \item \textbf{Sampling.} Temperature 1.0, top-$p$ 0.95 and top-$k$ 64, the fixed values of the hosted Gemini model, replace temperature 0.2 and top-$p$ 0.9, so every model samples the same way.
-  \item \textbf{Agent limits.} At most 4 sub-queries, 6 tool rounds per node visit and 3 revisions, and a per-run timeout.
-  \item \textbf{Label listing.} Every label is listed in both conditions instead of only the permitted one (Section~\ref{sec:rq}).
-  \item \textbf{Judge.} \prov{The judge changed from Qwen 3.5 4B to [judge model].}
-\end{enumerate}
 
 \section{Traces and Additional Results}
 \label{app:traces}
