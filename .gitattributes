@@ -1,0 +1,4 @@
+# Shell scripts keep Unix line endings in every checkout, including one made by Git for Windows:
+# with CRLF, bash on Linux or WSL fails with "/usr/bin/env: 'bash\r': No such file or directory".
+*.sh text eol=lf
+proxy/mvnw text eol=lf

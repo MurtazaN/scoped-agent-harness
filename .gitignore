@@ -17,3 +17,6 @@ evals/data/human_labels/
 *.tfstate
 *.tfstate.*
 *.tfvars
+
+# Results downloaded from S3 by deploy/run_on_aws.sh
+results-aws/

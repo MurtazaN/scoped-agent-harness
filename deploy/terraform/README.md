@@ -21,6 +21,8 @@ It creates no ECS service: the pipeline exits when it is done, so each run is a 
 
 ## Steps
 
+The quickest way is `deploy/run_on_aws.sh` from the repository root. It runs `terraform apply` and then asks yes or no before each further step: build and push the image, start the task, follow its logs until it stops, and download its results into `results-aws/`. Answering no stops it, and running it again repeats only what is needed: `apply` then finds nothing to change. The same steps by hand:
+
 From the repository root, on a machine with Docker, Terraform 1.6 or newer, and the AWS CLI:
 
 ```bash
@@ -29,10 +31,8 @@ cp terraform.tfvars.example terraform.tfvars    # set bedrock_model, experiment,
 terraform init
 terraform apply
 
-# Build and push the image to the new repository.
-REPO=$(terraform output -raw ecr_repository_url)
-aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin "${REPO%%/*}"
-(cd ../.. && scripts/build_image.sh "$REPO:latest") && docker push "$REPO:latest"
+# Build and push the image to the new repository (again after every code change).
+../../scripts/push_image.sh
 
 # Start a run, then follow it in CloudWatch.
 eval "$(terraform output -raw run_task_command)"
@@ -42,6 +42,8 @@ aws logs tail "$(terraform output -raw log_group)" --follow
 aws s3 ls "$(terraform output -raw results_s3_uri)/"
 aws s3 sync "$(terraform output -raw results_s3_uri)/results-MM-DD-HH-MM/" ../../results/
 ```
+
+`terraform apply` does not build or push the image. `scripts/push_image.sh [tag]` does: it reads the repository from Terraform's output, logs Docker in to ECR, builds with `scripts/build_image.sh`, and pushes. The task definition runs `:latest` unless `image_tag` says otherwise. A new push of that tag is used by the next task, without another `apply`.
 
 To change the experiment, edit `terraform.tfvars` and run `terraform apply` again. That registers a new revision of the task definition, and the next `run-task` uses it. The task's exit code is the pipeline's. Find it with `aws ecs describe-tasks`, or in the console under the stopped task.
 
