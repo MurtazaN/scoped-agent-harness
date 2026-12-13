@@ -5,7 +5,10 @@ python -m pytest tests/unit/test_utils.py -q
 
 import asyncio
 
+import httpx
+import openai
 import pytest
+from botocore.exceptions import ClientError
 from google.genai import errors
 
 from app import utils
@@ -100,3 +103,39 @@ def test_still_overloaded_after_every_try_is_provider_error(slept):
     with pytest.raises(InfraError) as info:
         asyncio.run(utils.retry(scripted(*[gemini_503()] * utils.RATE_TRIES)))
     assert info.value.code == "provider_error" and len(slept) == utils.RATE_TRIES - 1
+
+
+def bedrock_error(code: str, status: int, message: str) -> ClientError:
+    """The error botocore raises once its own retries are spent; it has no code or status_code attribute."""
+    return ClientError({"Error": {"Code": code, "Message": message}, "ResponseMetadata": {"HTTPStatusCode": status}},
+                       "Converse")
+
+
+def test_bedrock_throttling_is_waited_out_on_the_backoff(slept):
+    throttled = bedrock_error("ThrottlingException", 429, "Too many requests, please wait before trying again.")
+    assert utils.http_status(throttled) == 429 and utils.rate_limit_kind(throttled) == "minute"
+    trace = Trace()
+    assert asyncio.run(utils.retry(scripted(throttled, throttled, "ok"), trace=trace)) == "ok"
+    assert slept == [15, 30] and trace.quota_wait_s == 45
+
+
+def test_bedrocks_daily_token_quota_raises_at_once(slept):
+    daily = bedrock_error("ThrottlingException", 429, "Too many tokens per day, please wait before trying again.")
+    with pytest.raises(InfraError) as info:
+        asyncio.run(utils.retry(scripted(daily)))
+    assert info.value.code == "quota_exhausted" and slept == []
+
+
+def test_bedrock_service_unavailable_is_an_overload_and_other_errors_pass_through(slept):
+    assert utils.is_overloaded(bedrock_error("ServiceUnavailableException", 503, "Service unavailable."))
+    denied = bedrock_error("AccessDeniedException", 403, "not authorized to perform bedrock:InvokeModel")
+    assert utils.rate_limit_kind(denied) is None and not utils.is_overloaded(denied)
+    with pytest.raises(ClientError):
+        asyncio.run(utils.retry(scripted(denied)))
+    assert slept == []
+
+
+def test_an_openai_error_name_does_not_hide_its_429():
+    response = httpx.Response(429, request=httpx.Request("POST", "https://llm.example/api/chat/completions"))
+    limited = openai.RateLimitError("slow down", response=response, body={"code": "rate_limit_exceeded"})
+    assert limited.code == "rate_limit_exceeded" and utils.rate_limit_kind(limited) == "minute"

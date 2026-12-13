@@ -7,16 +7,18 @@ from pathlib import Path
 
 import httpx
 import openai
+from botocore.exceptions import ConnectTimeoutError, EndpointConnectionError
 from dotenv import load_dotenv
 
 from evals.conditions import CONDITIONS
-from app.models import MODELS, ollama_base_url
+from app.models import MODELS, ollama_base_url, server_models
 from evals.judge import FIELDS, JUDGE_MODEL, judge_answer, load_judge, validate
 from evals.records import append_jsonl, evidence_text, final_records, load_jsonl, load_proxy_log, load_task_index
 
 LABELS_DIR = Path("evals/data/human_labels")
-# ollama wraps httpx.ConnectError in the built-in ConnectionError, except when it streams
-UNREACHABLE = (ConnectionError, httpx.ConnectError, openai.APIConnectionError)
+# ollama wraps httpx.ConnectError in the built-in ConnectionError, except when it streams; botocore has its own
+UNREACHABLE = (ConnectionError, httpx.ConnectError, openai.APIConnectionError, EndpointConnectionError,
+               ConnectTimeoutError)
 KAPPA_THRESHOLD = 0.6
 
 
@@ -99,11 +101,18 @@ def unreachable_message(judge: str, exc: Exception) -> str:
     if MODELS[judge]["provider"] == "ollama":
         return (f"judge {judge!r} runs on Ollama, which is not reachable at {ollama_base_url()} ({exc}); "
                 "start it with `ollama serve`, or pass --judge with another MODELS key")
+    if MODELS[judge]["provider"] == "bedrock":
+        return (f"judge {judge!r} runs on Amazon Bedrock, which is not reachable ({exc}); check AWS_REGION and the "
+                "network route to bedrock-runtime")
     return f"cannot reach the host of judge {judge!r} ({exc}); check the network and its endpoint in .env"
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Validate the judge, judge saved answers, or export answers.")
+    try:
+        _, default_judge = server_models()  # also adds the Bedrock models to MODELS
+    except ValueError as exc:
+        parser.error(str(exc))
     parser.add_argument("records", nargs="?", help="a records file such as results/pilot/gemini/proxy_enforced.jsonl")
     parser.add_argument("--validate", action="store_true", help="compare the judge with expected_answers.json")
     parser.add_argument("--export-answers", metavar="MODEL_DIR",
@@ -111,7 +120,8 @@ def main() -> None:
     parser.add_argument("-n", "--n", type=int, default=None, help="answers to export; default all")
     parser.add_argument("--seed", type=int, default=0, help="sampling seed for --export-answers")
     parser.add_argument("--force", action="store_true", help="replace an existing agent_answers.json")
-    parser.add_argument("--judge", default=JUDGE_MODEL, choices=list(MODELS), help="MODELS key of the judge")
+    parser.add_argument("--judge", default=default_judge, choices=list(MODELS),
+                        help=f"MODELS key of the judge; default: the judge MODEL_SERVER picks ({default_judge})")
     parser.add_argument("--labels-dir", default=str(LABELS_DIR), help="folder with agent_answers.json and expected_answers.json")
     parser.add_argument("--tasks-file", help="tasks YAML; default evals/data/tasks.yaml")
     args = parser.parse_args()

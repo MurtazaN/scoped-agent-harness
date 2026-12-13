@@ -7,6 +7,7 @@ from pathlib import Path
 import httpx
 import openai
 import pytest
+from botocore.exceptions import EndpointConnectionError
 
 import judge_eval
 from evals.judge import JudgeVerdict
@@ -184,3 +185,22 @@ def run_main_with_failing_judge(monkeypatch, exc, judge):
 def test_main_turns_an_openai_connection_error_into_one_line(monkeypatch):
     exc = openai.APIConnectionError(request=httpx.Request("POST", "https://example.invalid"))
     assert "cannot reach the host of judge 'gpt-5-mini'" in run_main_with_failing_judge(monkeypatch, exc, "gpt-5-mini")
+
+
+def test_main_names_bedrock_when_its_endpoint_is_unreachable(monkeypatch):
+    monkeypatch.setenv("MODEL_SERVER", "bedrock")
+    exc = EndpointConnectionError(endpoint_url="https://bedrock-runtime.us-east-1.amazonaws.com")
+    message = run_main_with_failing_judge(monkeypatch, exc, "openai.gpt-oss-120b-1-0")
+    assert "runs on Amazon Bedrock, which is not reachable" in message and "AWS_REGION" in message
+
+
+@pytest.mark.parametrize("server, judge", [("remote-api", "gpt-oss-120b"), ("ollama", "gpt-oss-ollama"),
+                                           ("bedrock", "openai.gpt-oss-120b-1-0")])
+def test_the_judge_is_the_one_model_server_picks(monkeypatch, server, judge):
+    monkeypatch.setenv("MODEL_SERVER", server)
+    loaded = []
+    monkeypatch.setattr(judge_eval, "load_judge", lambda name: loaded.append(name) or FakeJudge(lambda c: verdict()))
+    monkeypatch.setattr(judge_eval, "show_validation", lambda judge, labels_dir, model: None)
+    monkeypatch.setattr("sys.argv", ["judge_eval.py", "--validate"])
+    judge_eval.main()
+    assert loaded == [judge]

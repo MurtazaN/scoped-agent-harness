@@ -2,6 +2,7 @@
 import asyncio
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -407,3 +408,26 @@ def test_run_eval_rejects_an_experiment_name_with_a_dash():
 def test_run_eval_reports_an_unknown_task_as_a_usage_error():
     result = run_eval("--experiment", "dev", "--model", "qwen", "--tasks", "t99")
     assert result.returncode == 2 and "--tasks" in result.stderr and "Traceback" not in result.stderr
+
+
+def run_eval_with(*args, **settings):
+    """run_eval.py with these settings; the empty ones stop a developer's .env from filling them in."""
+    env = {**os.environ, "MODEL_SERVER": "", "BEDROCK_MODEL": "", "BEDROCK_JUDGE_MODEL": "", "COLUMNS": "1000",
+           **settings}
+    return subprocess.run([sys.executable, "run_eval.py", *args], cwd=REPO, capture_output=True, text=True, env=env)
+
+
+def test_run_eval_takes_its_default_model_from_model_server():
+    result = run_eval_with("--help", MODEL_SERVER="bedrock", BEDROCK_MODEL="amazon.nova-pro-v1:0")
+    assert result.returncode == 0 and "default: the agent MODEL_SERVER picks (amazon.nova-pro-v1-0)" in result.stdout
+    assert "default: the agent MODEL_SERVER picks (qwen-3.8-27b)" in run_eval_with("--help").stdout
+
+
+def test_run_eval_needs_bedrock_model_under_the_bedrock_server():
+    result = run_eval_with("--experiment", "dev", MODEL_SERVER="bedrock")
+    assert result.returncode == 2 and "MODEL_SERVER=bedrock needs BEDROCK_MODEL" in result.stderr
+
+
+def test_run_eval_refuses_an_unknown_model_server():
+    result = run_eval_with("--experiment", "dev", MODEL_SERVER="sagemaker")
+    assert result.returncode == 2 and "MODEL_SERVER must be one of" in result.stderr

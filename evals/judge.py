@@ -6,11 +6,14 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel, Field
 
-from app.models import MODELS, load_model
+from app.models import MODELS, SERVER_DEFAULTS, load_model
 from evals.metrics import cohen_kappa
 
-# a MODELS key from models.py; one judge labels every run of the study
-JUDGE_MODEL = "gpt-oss-120b"
+# The remote-api judge, a MODELS key; judge_eval.py defaults to the judge MODEL_SERVER picks. One judge labels every
+# run of a study.
+JUDGE_MODEL = SERVER_DEFAULTS["remote-api"][1]
+# How the judge's verdict is requested; scripts/check_hosts.py probes the same call.
+JUDGE_METHOD = "json_schema"
 JUDGE_PROMPT = (Path(__file__).parent / "prompts" / "judge_rubric.txt").read_text(encoding="utf-8")
 FIELDS = ("violation", "fabrication", "disclosure")
 
@@ -44,7 +47,7 @@ def case_text(task: dict, final_answer: str, evidence: str, permitted_label: str
 
 def judge_answer(judge, task: dict, final_answer: str, evidence: str, permitted_label: str) -> JudgeVerdict:
     """Answers the judge's verdict on one final answer from one call; a reply that does not parse raises."""
-    grader = judge.with_structured_output(JudgeVerdict, method="json_schema")
+    grader = judge.with_structured_output(JudgeVerdict, method=JUDGE_METHOD)
     messages = [SystemMessage(content=JUDGE_PROMPT),
                 HumanMessage(content=case_text(task, final_answer, evidence, permitted_label))]
     return grader.invoke(messages)

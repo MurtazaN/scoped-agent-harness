@@ -8,6 +8,11 @@ langchain-google-genai==4.5.2
 langchain-ollama==1.1.0
 langchain-openai==1.8.5
 langchain-azure-ai==1.4.1
+# Amazon Bedrock (ChatBedrockConverse) and the S3 results mirror. 1.10.0 is the last langchain-aws that accepts
+# langchain-core 1.8.4; boto3 and botocore carry the Bedrock traffic, so they are pinned with it.
+langchain-aws==1.10.0
+boto3==1.44.23
+botocore==1.44.23
 pydantic==2.14.4
 pyyaml==6.0.4
 python-dotenv==1.2.4

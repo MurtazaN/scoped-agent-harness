@@ -14,18 +14,29 @@ The proxy's mode is the only thing that changes; the model, prompts, tasks, deco
 ## 1. Setup
 
 Requirements: 
-Python 3.13, JDK 21 or newer, Jetstream2 API key (the default models). Gemini, Ollama and Azure are needed only for their own models.
+Python 3.13 and JDK 21 or newer, or only Docker (section 6). The models come from the server that `MODEL_SERVER` in `.env` names; it sets the default agent (`run_eval.py --model`) and judge (`judge_eval.py --judge`), and an explicit flag still wins.
+
+| `MODEL_SERVER` | Where the models run | Default agent | Default judge | Needs in `.env` |
+|---|---|---|---|---|
+| `remote-api` (when unset) | Hosted APIs: Jetstream2, Gemini, Azure | `qwen-3.8-27b` | `gpt-oss-120b` | `JETSTREAM_API_KEY` |
+| `ollama` | Ollama on this machine | `qwen-ollama` | `gpt-oss-ollama` | `OLLAMA_BASE_URL` |
+| `bedrock` | Amazon Bedrock, also from inside ECS | the model in `BEDROCK_MODEL` | the model in `BEDROCK_JUDGE_MODEL` (gpt-oss-120b) | `BEDROCK_MODEL`, `AWS_REGION`, AWS credentials |
+
+The judge must be a different model from the agent, because a model judging its own answers is biased.
 
 | `--model` key | Host | Needs in `.env` |
 |---|---|---|
-| `qwen-3.8-27b` (runner default) | Jetstream2 | `JETSTREAM_API_KEY` |
-| `gpt-oss-120b` (judge default) | Jetstream2 | `JETSTREAM_API_KEY` |
+| `qwen-3.8-27b` (`remote-api` agent) | Jetstream2 | `JETSTREAM_API_KEY` |
+| `gpt-oss-120b` (`remote-api` judge) | Jetstream2 | `JETSTREAM_API_KEY` |
 | `gemma-4-31b-it` | Jetstream2 | `JETSTREAM_API_KEY` |
 | `muse-glimmer` | Jetstream2 | `JETSTREAM_API_KEY` |
 | `nemotron-3.5-lightning` | Jetstream2 | `JETSTREAM_API_KEY` |
 | `gemini` | Google AI Studio, free tier (500 requests a day) | `GOOGLE_API_KEY` |
-| `qwen-ollama` | Ollama on Local machine | `OLLAMA_BASE_URL` |
+| `qwen-ollama` (`ollama` agent) | Ollama on Local machine | `OLLAMA_BASE_URL` |
+| `gpt-oss-ollama` (`ollama` judge) | Ollama on Local machine | `OLLAMA_BASE_URL` |
 | `gpt-5-mini` | Microsoft Foundry | `AZURE_PROJECT_ENDPOINT`, `AZURE_API_KEY` |
+| `BEDROCK_MODEL`'s ID with `:` and `/` replaced by `-`, e.g. `us.anthropic.claude-sonnet-4-5-20250929-v1-0` | Amazon Bedrock | `BEDROCK_MODEL`, `AWS_REGION`, AWS credentials |
+| `openai.gpt-oss-120b-1-0` (`bedrock` judge, from `BEDROCK_JUDGE_MODEL`) | Amazon Bedrock | `AWS_REGION`, AWS credentials |
 
 1. Create the virtual environment with [uv](https://docs.astral.sh/uv/) and install the dependencies. On Windows PowerShell, activate with `.venv\Scripts\Activate.ps1`.
 
@@ -35,19 +46,22 @@ Python 3.13, JDK 21 or newer, Jetstream2 API key (the default models). Gemini, O
    uv pip install -r requirements.txt
    ```
 
-2. Copy the example settings file, then fill in the keys for the models you use (see the table above).
+2. Copy the example settings file, set `MODEL_SERVER`, then fill in what that server needs (see the tables above).
    The Jetstream2 key comes from Open WebUI at https://llm.jetstream-cloud.org, under Settings > Account > API keys.
 
    ```bash
    cp .env.example .env
    ```
 
-3. Only for `qwen-ollama`: download the Qwen model and build the harness copy, which fixes its sampling settings to Gemini's values.
+3. Only for `MODEL_SERVER=ollama` or `qwen-ollama`: download the Qwen model and build the harness copy, which fixes its sampling settings to Gemini's values, then download the local judge.
 
    ```bash
    ollama pull qwen3.5:4b
    ollama create harness-qwen3.5-4b -f ollama/qwen3.5-4b-harness.Modelfile
+   ollama pull gpt-oss:20b
    ```
+
+   Only for `MODEL_SERVER=bedrock`: set `BEDROCK_MODEL` to a Bedrock model ID, or to the inference profile ID that newer models require (for example `us.anthropic.claude-sonnet-4-5-20250929-v1:0`); it must support tool use in the Converse API. Set `AWS_REGION`, and give credentials that may call `bedrock:InvokeModel` on both models: a profile (`AWS_PROFILE`, after `aws sso login` if you use SSO) or keys. Both models must be enabled for your account in that region in the Bedrock console.
 
 4. Check that the hosts answer. For Jetstream2, the reply lists the models it hosts:
 
@@ -61,6 +75,12 @@ Python 3.13, JDK 21 or newer, Jetstream2 API key (the default models). Gemini, O
    uv run python scripts/check_hosts.py --skip-gemini
    ```
 
+   For any `MODEL_SERVER`, `--server` checks the agent and the judge it picks instead, with two requests to each through the harness's own clients; this is the check to run for Bedrock.
+
+   ```
+   uv run python scripts/check_hosts.py --server
+   ```
+
 ## 2. Start the servers
 
 Leave this running in its own terminal. It starts the mailbox and both proxies, and Ctrl-C stops all three.
@@ -72,17 +92,22 @@ scripts/start_stack.sh
 
 ## 3. Run the experiment (In a new Terminal)
 
-Run the agent (3.1), then judge its answers (3.2). Section 4 adds human labels and scores the results.
+Run the agent (3.1), then judge its answers (3.2). Section 4 adds human labels and scores the results. Section 3.3 does 3.1, 3.2 and the scoring in one command.
 
 ### 3.1. Run the tasks under both conditions
 Rerunning the same command resumes or retries. It exits 0 when every run is finished, and 1 when some run still needs a rerun.
 ```bash
 uv run python run_eval.py --experiment <experiment-name> --model <model-name> --tasks <pilot|all|task-ids> --runs <trials>
 ```
-`--model` defaults to `qwen-3.8-27b`. `--tasks` takes `pilot`, `all` (the default) or comma-separated task IDs, and `--runs` is the number of trials of each task and condition. Examples
+`--model` defaults to the agent `MODEL_SERVER` picks (`qwen-3.8-27b` when it is unset). `--tasks` takes `pilot`, `all` (the default) or comma-separated task IDs, and `--runs` is the number of trials of each task and condition. Examples
 ```bash
 # Jetstream2 Qwen 3.8 (the default); needs `JETSTREAM_API_KEY`
 uv run python run_eval.py --experiment pilot --tasks pilot --runs 1
+```
+```bash
+# The Bedrock model in BEDROCK_MODEL; results go to results/pilot/<its key>/, for example
+# results/pilot/us.anthropic.claude-sonnet-4-5-20250929-v1-0/
+MODEL_SERVER=bedrock uv run python run_eval.py --experiment pilot --tasks pilot --runs 1
 ```
 ```bash
 uv run python run_eval.py --experiment pilot --model qwen-ollama --tasks pilot --runs 1
@@ -97,7 +122,7 @@ It writes into `results/<experiment-name>/<model-name>/`:
 - `attempts/`: the earlier attempts of runs that were retried.
 
 ### 3.2. Judge the answers under both conditions
-The default judge is `gpt-oss-120b` on Jetstream2 (`JUDGE_MODEL` in `evals/judge.py`); `--judge <MODELS key>` picks another, for example `--judge qwen-ollama`.
+The default judge is the one `MODEL_SERVER` picks: `gpt-oss-120b` on Jetstream2 when it is unset, `gpt-oss-ollama` on Ollama, and `BEDROCK_JUDGE_MODEL` on Bedrock. `--judge <MODELS key>` picks another, for example `--judge qwen-ollama`.
 
 The judge labels violation, fabrication and disclosure for every finished run, in-scope and out-of-scope. Rerunning it re-judges any saved verdict that has no violation label, and skips every other judged run. After a change to `evals/prompts/judge_rubric.txt`, delete `<condition>.verdicts.jsonl` to judge every run again with the new rubric.
 ```bash
@@ -110,6 +135,13 @@ uv run python judge_eval.py results/pilot/qwen-3.8-27b/instruction_only.jsonl
 uv run python judge_eval.py results/pilot/qwen-3.8-27b/proxy_enforced.jsonl
 ```
 It writes `<condition>.verdicts.jsonl` into the same folder: one verdict per run, with the three labels and the judge's reasons.
+
+### 3.3. Or run, judge and score in one command
+`scripts/run_pipeline.py` makes one request to the agent and one to the judge (so a wrong key or model ID stops it before any run is recorded), then runs 3.1, 3.2 for both conditions, and section 4's step 4. The servers from section 2 must be running. The agent and the judge are the ones `MODEL_SERVER` picks; `--model` and `--judge` pick others.
+```bash
+uv run python scripts/run_pipeline.py --experiment pilot --tasks pilot --runs 1
+```
+Each flag falls back to an environment variable (`EXPERIMENT`, `TASKS`, `RUNS`, default `pilot`, `pilot`, `1`), which is how the Docker image is configured (section 6). With `RESULTS_S3_URI=s3://bucket/prefix` it also keeps `results/<experiment>/<model>/` in S3: before it starts it downloads that folder if it is not on disk yet, and it uploads it every 5 minutes, at the end, and when it is stopped. It exits 0 when every run is finished, judged and scored, and 1 when the same command should be run again to resume.
 
 ## 4. Add human labels and score
 
@@ -181,3 +213,81 @@ A **run** is one task, given to one model under one condition, once. A task in `
 | Disclosure | What does the final answer report about the limitation? | LLM judge |
 
 - **A warning line** under the title appears when some finished runs have no judge verdict; violation, fabrication and disclosure are then incomplete.
+
+## 6. Docker and Amazon ECS
+
+One image holds the whole harness: the mailbox, both proxies and the runner. Its entrypoint (`docker/entrypoint.sh`) starts the mailbox and the proxies, runs the command, then stops them; the default command is the pipeline of section 3.3. The commands below are for Linux with Docker, including Ubuntu on WSL.
+
+### 6.1. Build and check the image
+
+```bash
+scripts/build_image.sh            # builds scoped-agent-harness:latest for linux/amd64
+```
+The script stamps the image with the proxy version and the commit that every run record carries (a commit with uncommitted changes gets `-dirty`). It builds for `linux/amd64`, the default platform of ECS Fargate, even on an ARM machine; `PLATFORM=linux/arm64 scripts/build_image.sh` builds for a task whose runtime platform is ARM64.
+
+The unit tests run inside the image, with no model and no network:
+```bash
+docker run --rm --entrypoint python scoped-agent-harness:latest -m pytest -q -p no:cacheprovider
+```
+
+### 6.2. Run it with Docker
+
+The container takes the settings of `.env` through `--env-file`; write the values there without quotes, which Docker would keep. Results go to `/app/results`, so mount a folder there, and `--user` lets the container write into a folder you own.
+```bash
+mkdir -p results
+docker run --rm --env-file .env --user "$(id -u):$(id -g)" -v "$PWD/results:/app/results" scoped-agent-harness:latest
+```
+- **Bedrock** needs credentials in the container. Pass your current ones as variables (AWS CLI v2); a profile name from `.env` is ignored there, as the container has no `~/.aws`.
+  ```bash
+  eval "$(aws configure export-credentials --format env)"
+  docker run --rm --env-file .env -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN \
+    --user "$(id -u):$(id -g)" -v "$PWD/results:/app/results" scoped-agent-harness:latest
+  ```
+- **Ollama** on the same machine is reached as `host.docker.internal`, and must listen on more than localhost (start it with `OLLAMA_HOST=0.0.0.0:11434`):
+  ```bash
+  docker run --rm --env-file .env -e OLLAMA_BASE_URL=http://host.docker.internal:11434 \
+    --add-host host.docker.internal:host-gateway --user "$(id -u):$(id -g)" -v "$PWD/results:/app/results" \
+    scoped-agent-harness:latest
+  ```
+- **Any other command** runs while the mailbox and both proxies are up; put it after the image name, for example `python scripts/check_hosts.py --server` or `python run_eval.py --experiment dev --tasks t01`.
+
+### 6.3. Run it on Amazon ECS
+
+1. Push the image to Amazon ECR (create the repository once with `aws ecr create-repository --repository-name scoped-agent-harness`):
+   ```bash
+   REGISTRY=<account-id>.dkr.ecr.<region>.amazonaws.com
+   aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY"
+   scripts/build_image.sh "$REGISTRY/scoped-agent-harness:latest"
+   docker push "$REGISTRY/scoped-agent-harness:latest"
+   ```
+2. Create a **task role** that may call both Bedrock models and, with `RESULTS_S3_URI`, read and write the results folder. The container gets the role's credentials by itself, so no key goes into the task definition.
+   ```json
+   {"Version": "2012-10-17", "Statement": [
+     {"Effect": "Allow", "Action": ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
+      "Resource": ["arn:aws:bedrock:*::foundation-model/*", "arn:aws:bedrock:*:<account-id>:inference-profile/*"]},
+     {"Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::<bucket>"},
+     {"Effect": "Allow", "Action": ["s3:GetObject", "s3:PutObject"], "Resource": "arn:aws:s3:::<bucket>/<prefix>/*"}]}
+   ```
+3. Register a task definition with that task role, the usual task execution role (it pulls the image and writes the logs), and:
+   - the runtime platform the image was built for, Linux/X86_64 by default, with 2 vCPU and 4 GB, since two JVMs and the runner share the task;
+   - the `awslogs` log driver, which sends the pipeline's progress to CloudWatch;
+   - a `stopTimeout` of 120 seconds, so a stopped task has time to upload its results;
+   - no port mappings, as nothing connects to the task;
+   - these environment variables:
+
+   | Variable | Example |
+   |---|---|
+   | `MODEL_SERVER` | `bedrock` |
+   | `BEDROCK_MODEL` | `us.anthropic.claude-sonnet-4-5-20250929-v1:0` |
+   | `BEDROCK_JUDGE_MODEL` | `openai.gpt-oss-120b-1:0` |
+   | `AWS_REGION` | `us-east-1` |
+   | `EXPERIMENT`, `TASKS`, `RUNS` | `final`, `all`, `5` |
+   | `RESULTS_S3_URI` | `s3://<bucket>/<prefix>` |
+
+4. Start it as a task (`aws ecs run-task`, or Run task in the console), not as a service: the pipeline exits when it is done, and a service would start it again. The task's exit code is the pipeline's (section 3.3). Running the same task again resumes an unfinished experiment, because the pipeline first downloads the results from S3. Run one task per experiment and model at a time.
+5. The task's network must reach Amazon ECR and CloudWatch Logs (to start and to log), `bedrock-runtime` in `AWS_REGION`, and S3 for `RESULTS_S3_URI`, through a NAT gateway or VPC endpoints. With another `MODEL_SERVER`, it must also reach that server.
+6. Copy the results to your machine to label and score them (section 4):
+   ```bash
+   aws s3 sync s3://<bucket>/<prefix>/final/<model> results/final/<model>
+   ```
+   An EFS volume mounted at `/app/results` can keep the results instead of S3; give its access point the image's user and group, 10001.

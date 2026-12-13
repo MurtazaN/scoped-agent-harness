@@ -8,13 +8,15 @@ Run from the repository root with the `.venv` active.
 
 | Suite | Command | Expected |
 |---|---|---|
-| Python unit tests | `python -m pytest` | `225 passed` |
+| Python unit tests | `python -m pytest` | `338 passed` |
+| The same tests inside the harness image | `docker run --rm --entrypoint python scoped-agent-harness:latest -m pytest -q -p no:cacheprovider` | `338 passed` |
 | Content check, test fixture | `python scripts/check_content.py --data-dir tests/fixtures/mailbox --tasks tests/fixtures/tasks.yaml --require-review all` | Eight `ok` lines, then the counts |
 | Content check, study content | `python scripts/check_content.py --require-review pilot` | Every line `ok` once the pilot tasks are signed off |
 | Proxy unit tests (Java) | `cd proxy && ./mvnw -B test` | `Tests run: 56, Failures: 0` |
 | Proxy contract, pass-through | `scripts/proxy_contract.sh passthrough` | `12 passed, 6 deselected` |
 | Proxy contract, enforcing | `scripts/proxy_contract.sh enforcing` | `17 passed, 1 deselected` |
 | Model hosts | `python scripts/check_hosts.py` | `[OK]` for each host; `--skip-gemini` or `--skip-ollama` checks one |
+| The agent and judge `MODEL_SERVER` picks | `python scripts/check_hosts.py --server` | `[OK]` for the agent and for the judge |
 
 The contract script starts its own mailbox on port 8100 and proxy on 8181, so it does not clash with `scripts/start_stack.sh`.
 It needs bash and curl; on Windows, run it in Git Bash with `PYTHON=.venv/Scripts/python.exe`.
@@ -60,6 +62,8 @@ MODE=enforcing SERVER_PORT=8082 MAILBOX_URL=http://localhost:8000 java -jar prox
 ```
 
 ## 4. Proxy Docker image
+
+The `Dockerfile` at the repository root builds the whole harness, proxy included, into one image (README section 6). This image is the proxy alone:
 
 ```bash
 docker build --build-arg PROXY_VERSION="0.2.0+$(git log -1 --format=%h -- proxy)" -t scoped-proxy proxy

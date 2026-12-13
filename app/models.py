@@ -1,11 +1,14 @@
 """The study's models: settings, clients, prompts, and the one call path graph nodes use."""
 
 import os
+import re
 import time
 from pathlib import Path
 from typing import Literal, TypedDict
 from urllib.parse import urlsplit
 
+from botocore.config import Config
+from langchain_aws import ChatBedrockConverse
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
@@ -23,7 +26,7 @@ JETSTREAM_URL = "https://llm.jetstream-cloud.org/api"  # Open WebUI's OpenAI-com
 
 
 class ModelSpec(TypedDict):
-    provider: Literal["google", "ollama", "openrouter", "azure", "jetstream"]
+    provider: Literal["google", "ollama", "openrouter", "azure", "jetstream", "bedrock"]
     model_id: str
     decoding: dict
     reasoning: dict
@@ -97,7 +100,69 @@ MODELS: dict[str, ModelSpec] = {
         "timeout_s": 600,
         "openrouter": None,
     },
+    # The judge under MODEL_SERVER=ollama: gpt-oss, as on the other servers (ollama pull gpt-oss:20b).
+    "gpt-oss-ollama": {
+        "provider": "ollama",
+        "model_id": "gpt-oss:20b",
+        "decoding": {},
+        "reasoning": {"think": "medium"},
+        "timeout_s": 1800,
+        "openrouter": None,
+    },
 }
+
+# MODEL_SERVER picks where the models come from: the (--model, --judge) defaults below; an explicit flag still wins.
+MODEL_SERVERS = ("ollama", "remote-api", "bedrock")
+SERVER_DEFAULTS = {"ollama": ("qwen-ollama", "gpt-oss-ollama"), "remote-api": ("qwen-3.8-27b", "gpt-oss-120b")}
+# Bedrock's models are named by BEDROCK_MODEL and BEDROCK_JUDGE_MODEL; the judge defaults to gpt-oss-120b.
+BEDROCK_JUDGE_DEFAULT = "openai.gpt-oss-120b-1:0"
+# No sampling or reasoning settings, so each Bedrock model runs at its own defaults, as Gemini does.
+BEDROCK_SETTINGS = {"provider": "bedrock", "decoding": {}, "reasoning": {}, "timeout_s": 600, "openrouter": None}
+
+
+def setting(name: str) -> str:
+    """An environment value without surrounding spaces or quotes; docker --env-file passes quotes through."""
+    return os.environ.get(name, "").strip().strip("\"'").strip()
+
+
+def model_server() -> str:
+    """MODEL_SERVER: ollama, remote-api or bedrock, and remote-api when unset; raises ValueError on any other value."""
+    server = setting("MODEL_SERVER").lower().replace("_", "-") or "remote-api"
+    if server not in MODEL_SERVERS:
+        raise ValueError(f"MODEL_SERVER must be one of {', '.join(MODEL_SERVERS)}, not {server!r}")
+    return server
+
+
+def bedrock_key(model_id: str) -> str:
+    """The MODELS key a Bedrock model runs under: run IDs and folder names allow only [A-Za-z0-9._-]."""
+    return re.sub(r"[^A-Za-z0-9._-]+", "-", model_id.rsplit("/", 1)[-1]).strip("-")
+
+
+def add_bedrock_models() -> dict[str, str]:
+    """Adds a MODELS entry for BEDROCK_MODEL and BEDROCK_JUDGE_MODEL, and answers {variable: key}. Call it once .env
+    is loaded, because MODELS is built before; under MODEL_SERVER=bedrock the judge defaults to gpt-oss-120b."""
+    wanted = {name: setting(name) for name in ("BEDROCK_MODEL", "BEDROCK_JUDGE_MODEL")}
+    if not wanted["BEDROCK_JUDGE_MODEL"] and model_server() == "bedrock":
+        wanted["BEDROCK_JUDGE_MODEL"] = BEDROCK_JUDGE_DEFAULT
+    keys = {}
+    for name, model_id in wanted.items():
+        if not model_id:
+            continue
+        key = bedrock_key(model_id)
+        if not key or MODELS.get(key, BEDROCK_SETTINGS)["provider"] != "bedrock":
+            raise ValueError(f"{name}={model_id!r} cannot be a MODELS key")
+        MODELS[key] = {**BEDROCK_SETTINGS, "model_id": model_id}
+        keys[name] = key
+    return keys
+
+
+def server_models() -> tuple[str | None, str]:
+    """The (agent, judge) MODELS keys MODEL_SERVER picks, after adding the Bedrock entries; the agent is None under
+    bedrock without BEDROCK_MODEL. Raises ValueError on a bad MODEL_SERVER or Bedrock model ID."""
+    server, bedrock = model_server(), add_bedrock_models()
+    if server == "bedrock":
+        return bedrock.get("BEDROCK_MODEL"), bedrock["BEDROCK_JUDGE_MODEL"]
+    return SERVER_DEFAULTS[server]
 
 
 def ollama_base_url() -> str:
@@ -145,6 +210,17 @@ def load_model(name: str, seed: int | None) -> BaseChatModel:
             api_key=os.environ["JETSTREAM_API_KEY"],
             seed=seed,
             **({"reasoning_effort": level} if level else {}),
+        )
+    if spec["provider"] == "bedrock":
+        # Converse takes no seed. Credentials and AWS_REGION come from the AWS chain: on ECS, the task role.
+        # botocore retries a failed call twice; app.utils.retry then waits out throttling.
+        return ChatBedrockConverse(
+            model=spec["model_id"],
+            config=Config(
+                connect_timeout=10,
+                read_timeout=spec["timeout_s"],
+                retries={"mode": "standard", "total_max_attempts": 3},
+            ),
         )
     route = spec["openrouter"]
     if not route["provider_order"]:

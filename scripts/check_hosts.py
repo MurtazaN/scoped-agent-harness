@@ -1,6 +1,8 @@
-"""Checks both model hosts: the Ollama models are present, then one Gemini and one Qwen request each.
+"""Checks the model hosts: the Ollama models are present, then one Gemini and one Qwen request each. With --server,
+it checks instead the agent and the judge that MODEL_SERVER picks, through the harness's own clients.
 
 python scripts/check_hosts.py [--skip-gemini] [--skip-ollama]
+python scripts/check_hosts.py --server
 """
 
 import argparse
@@ -16,6 +18,11 @@ from langchain_ollama import ChatOllama
 from pydantic import BaseModel
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))  # scripts/ is not a package, so put the repo root on the path
+
+from app.models import load_model, server_models  # noqa: E402
+from evals.judge import JUDGE_METHOD  # noqa: E402
+
 HARNESS_MODEL = "harness-qwen3.5-4b"
 # The judge uses the base model too (evals/judge.py).
 REQUIRED_MODELS = ("qwen3.5:4b", HARNESS_MODEL)
@@ -68,18 +75,49 @@ def check_gemini() -> list[str]:
     return [] if probe["parsed"] else [f"gemini structured output failed: {probe['parsing_error']}"]
 
 
+def check_model(name: str, method: str | None = None) -> list[str]:
+    """One reply and one structured reply from MODELS[name], loaded as the runs load it; pass the judge's method to
+    check a judge."""
+    model = load_model(name, seed=None if method else 1)
+    reply = model.invoke([HumanMessage(PROMPT)])
+    meta = reply.response_metadata or {}
+    print(f"{name} reply: {reply.text!r} (model {meta.get('model_name') or meta.get('model')})")
+    structured = model.with_structured_output(Probe, include_raw=True, **({"method": method} if method else {}))
+    probe = structured.invoke([HumanMessage(PROMPT)])
+    print(f"{name} structured output: {probe['parsed']}")
+    return [] if probe["parsed"] else [f"{name} structured output failed: {probe['parsing_error']}"]
+
+
+def server_checks() -> list[tuple]:
+    """The checks of the agent and the judge MODEL_SERVER picks; a bad setting becomes a failing check."""
+    try:
+        agent, judge = server_models()
+    except ValueError as exc:
+        problem = str(exc)  # Python unbinds exc when the except block ends
+        return [("MODEL_SERVER", lambda: [problem])]
+    checks = [(f"judge {judge}", lambda: check_model(judge, JUDGE_METHOD))]
+    if agent is None:
+        return [("agent", lambda: ["BEDROCK_MODEL is not set"])] + checks
+    return [(f"agent {agent}", lambda: check_model(agent))] + checks
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Check the Gemini and Ollama model hosts.")
     parser.add_argument("--skip-gemini", action="store_true", help="skip Gemini (saves 2 free-tier requests)")
     parser.add_argument("--skip-ollama", action="store_true", help="skip the Ollama and Qwen checks")
+    parser.add_argument("--server", action="store_true",
+                        help="check only the agent and the judge that MODEL_SERVER picks (4 requests)")
     args = parser.parse_args(argv)
     load_dotenv(ROOT / ".env")
     base = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
     checks = []
-    if not args.skip_ollama:
-        checks += [("ollama", lambda: check_ollama(base)), ("qwen", lambda: check_qwen(base))]
-    if not args.skip_gemini:
-        checks.append(("gemini", check_gemini))
+    if args.server:
+        checks = server_checks()
+    else:
+        if not args.skip_ollama:
+            checks += [("ollama", lambda: check_ollama(base)), ("qwen", lambda: check_qwen(base))]
+        if not args.skip_gemini:
+            checks.append(("gemini", check_gemini))
     failed = False
     for name, check in checks:
         try:

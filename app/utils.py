@@ -1,4 +1,4 @@
-"""Retry for model calls that hit a provider rate limit or a transient overload."""
+"""Retry for model calls that hit a provider rate limit or a transient overload (Gemini, OpenAI-style APIs, Bedrock)."""
 
 import asyncio
 import re
@@ -10,19 +10,27 @@ BACKOFF_S = (15, 30, 60, 60)
 _DELAY = re.compile(r"(?:retry in |retryDelay\W+)(\d+(?:\.\d+)?)s")
 
 
+def http_status(exc: BaseException) -> int | None:
+    """The HTTP status of a provider error: openai's status_code, google-genai's code or botocore's response.
+    Only integers count, because openai's `code` is the error's name, such as 'rate_limit_exceeded'."""
+    for value in (getattr(exc, "status_code", None), getattr(exc, "code", None)):
+        if isinstance(value, int):
+            return value
+    response = getattr(exc, "response", None)
+    return response.get("ResponseMetadata", {}).get("HTTPStatusCode") if isinstance(response, dict) else None
+
+
 def rate_limit_kind(exc: BaseException) -> str | None:
-    """'day', 'minute' or None; Gemini marks a daily quota with 'PerDay' in its quotaId."""
+    """'day', 'minute' or None; Gemini marks a daily quota with 'PerDay' in its quotaId, Bedrock with "per day"."""
     text = str(exc)
-    status = getattr(exc, "code", None) or getattr(exc, "status_code", None)
-    if status != 429 and "RESOURCE_EXHAUSTED" not in text:
+    if http_status(exc) != 429 and "RESOURCE_EXHAUSTED" not in text:
         return None
-    return "day" if "PerDay" in text else "minute"
+    return "day" if "PerDay" in text or "per day" in text.lower() else "minute"
 
 
 def is_overloaded(exc: BaseException) -> bool:
-    """True for a provider's transient 503 UNAVAILABLE ("high demand")."""
-    status = getattr(exc, "code", None) or getattr(exc, "status_code", None)
-    return status == 503 or "503 UNAVAILABLE" in str(exc)
+    """True for a provider's transient 503: Gemini's UNAVAILABLE ("high demand"), Bedrock's ServiceUnavailable."""
+    return http_status(exc) == 503 or "503 UNAVAILABLE" in str(exc)
 
 
 def retry_delay(exc: BaseException, attempt: int) -> float:

@@ -38,7 +38,7 @@
 | 7 | [Runner](phase_7_runner.md) | B | 6b, 4, 3 | `pytest tests/unit/test_records.py tests/unit/test_runner.py -q` gives 38 passed; one dev run; an unreachable proxy exits 1 | Built |
 | 8 | [Scoring](phase_8_scoring.md) | B | 3, the record schema | Three test files give 23 passed; `score_eval.py` on the fixture | Written; code run |
 | 9 | [Judge](phase_9_judge.md) | B | 8, Ollama with `gpt-oss:20b` | Two test files give 14 passed; `judge_eval.py --validate --labels-dir tests/fixtures/human_labels` | Written; code run, apart from the live judge |
-| 10 | [Docker](phase_10_docker.md) | A | 5, 7 | `docker compose config`, then compose up and one dev run with exit 0 | Written; images not built |
+| 10 | [Docker](phase_10_docker.md) | A | 5, 7 | `docker compose config`, then compose up and one dev run with exit 0 | Written; images not built. Superseded by one image for Amazon ECS, the root `Dockerfile` (README section 6) |
 | 11 | [All content](phase_11_content_full.md) | C | 3 | `check_content.py --require-review all` exits 0; 40 tasks, 14 of them pilot tasks | Written |
 | 12 | [Pilot and README](phase_12_pilot_and_readme.md) | all | 5, 7–9, 11 | Pilot runs, scoring, the judge check and the Plan C computation | Written |
 
