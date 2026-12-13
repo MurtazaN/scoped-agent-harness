@@ -2,13 +2,13 @@
 
 python -m pytest tests/unit/test_run_pipeline.py -q
 """
-import io
+import signal
 import sys
 import time
+from datetime import datetime, timezone
 
 import boto3
 import pytest
-from botocore.response import StreamingBody
 from botocore.stub import Stubber
 
 from scripts import run_pipeline
@@ -113,45 +113,53 @@ def test_bad_settings_are_usage_errors(pipeline, monkeypatch, capsys, argv, sett
 
 class FakeS3:
     def __init__(self):
-        self.events = []
+        self.uploads = []
 
-    def download(self, folder):
-        self.events.append("download")
-        return 0
+    def target(self, name):
+        return f"s3://bucket/harness/{name}/"
 
     def upload(self, folder):
-        self.events.append("upload")
-        return 3
-
-    def __str__(self):
-        return "s3://bucket/harness/dev/qwen-3.8-27b/"
+        self.uploads.append(folder)
+        return 3, self.target("results-12-13-14-05")
 
 
-def test_results_are_saved_to_s3_at_the_end_and_when_the_task_is_stopped(pipeline, monkeypatch):
+def test_the_whole_results_folder_goes_to_s3_at_the_end_and_when_the_task_is_stopped(pipeline, monkeypatch, capsys):
     s3 = FakeS3()
-    monkeypatch.setattr(run_pipeline, "s3_folder", lambda experiment, model: s3)
-    assert pipeline.run() == 0 and s3.events == ["download", "upload"]
-    s3.events.clear()
+    monkeypatch.setattr(run_pipeline, "s3_results", lambda: s3)
+    assert pipeline.run() == 0 and s3.uploads == [pipeline.dir]
+    out = capsys.readouterr().out
+    assert f"at the end {pipeline.dir} goes to s3://bucket/harness/results-MM-DD-HH-MM/" in out
+    assert "uploaded 3 files" in out and "s3://bucket/harness/results-12-13-14-05/" in out
     pipeline.codes["run_eval.py"] = run_pipeline.Stopped("SIGTERM")
-    assert pipeline.run() == run_pipeline.STOPPED_EXIT and s3.events == ["upload"]  # the folder now exists
+    assert pipeline.run() == run_pipeline.STOPPED_EXIT and s3.uploads == [pipeline.dir] * 2
 
 
-def test_run_step_syncs_while_the_command_runs_and_stops_it_when_asked(monkeypatch):
-    monkeypatch.setattr(run_pipeline, "SYNC_EVERY_S", 0.1)
-    synced = []
-    assert run_pipeline.run_step([sys.executable, "-c", "import time; time.sleep(0.45)"], lambda: synced.append(1)) == 0
-    assert len(synced) >= 2
+def test_nothing_is_uploaded_when_the_model_check_fails(pipeline, monkeypatch):
+    s3 = FakeS3()
+    monkeypatch.setattr(run_pipeline, "s3_results", lambda: s3)
+    monkeypatch.setattr(run_pipeline, "check_models", lambda model, judge: ["qwen-3.8-27b: AccessDenied"])
+    assert pipeline.run() == 1 and s3.uploads == []
 
-    def stop():
-        raise run_pipeline.Stopped("SIGTERM")
 
+def test_run_step_answers_the_exit_code_and_stops_the_command_when_asked():
+    assert run_pipeline.run_step([sys.executable, "-c", "raise SystemExit(3)"]) == 3
+
+    def stop(signum, frame):
+        raise run_pipeline.Stopped("SIGALRM")
+
+    previous = signal.signal(signal.SIGALRM, stop)
     started = time.monotonic()
-    with pytest.raises(run_pipeline.Stopped):
-        run_pipeline.run_step([sys.executable, "-c", "import time; time.sleep(30)"], stop)
+    try:
+        signal.setitimer(signal.ITIMER_REAL, 0.3)
+        with pytest.raises(run_pipeline.Stopped):
+            run_pipeline.run_step([sys.executable, "-c", "import time; time.sleep(30)"])
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
     assert time.monotonic() - started < 10  # the command was terminated, not waited for
 
 
-# --- the S3 mirror, against a real boto3 client and botocore's Stubber ---
+# --- the S3 upload, against a real boto3 client and botocore's Stubber ---
 
 
 @pytest.fixture
@@ -161,56 +169,39 @@ def s3(aws):
         yield client, stub
 
 
-def body(data: bytes) -> StreamingBody:
-    return StreamingBody(io.BytesIO(data), len(data))
-
-
-def test_download_fills_a_new_folder_and_skips_markers_and_keys_outside_it(s3, tmp_path):
-    client, stub = s3
-    prefix = "harness/dev/m"
-    stub.add_response("list_objects_v2", {"Contents": [{"Key": f"{prefix}/instruction_only.jsonl"},
-                                                       {"Key": f"{prefix}/proxy_logs/"},
-                                                       {"Key": f"{prefix}/proxy_logs/r1.jsonl"},
-                                                       {"Key": f"{prefix}/../escape.txt"}], "KeyCount": 4},
-                      {"Bucket": "bucket", "Prefix": f"{prefix}/"})
-    stub.add_response("get_object", {"Body": body(b'{"run": 1}\n')},
-                      {"Bucket": "bucket", "Key": f"{prefix}/instruction_only.jsonl"})
-    stub.add_response("get_object", {"Body": body(b"{}\n")},
-                      {"Bucket": "bucket", "Key": f"{prefix}/proxy_logs/r1.jsonl"})
-    folder = tmp_path / "results" / "dev" / "m"
-    mirror = run_pipeline.S3Folder(client, "s3://bucket/harness/", "dev", "m", workers=1)
-    assert str(mirror) == "s3://bucket/harness/dev/m/" and mirror.download(folder) == 2
-    assert (folder / "instruction_only.jsonl").read_text() == '{"run": 1}\n'
-    assert (folder / "proxy_logs" / "r1.jsonl").read_text() == "{}\n"
-    assert not (tmp_path / "results" / "dev" / "escape.txt").exists()
-    stub.assert_no_pending_responses()
-    assert mirror.download(folder) == 0  # an existing folder is newer than S3, so it is kept as it is
-
-
-def test_an_empty_s3_folder_downloads_nothing_and_creates_no_folder(s3, tmp_path):
-    client, stub = s3
-    stub.add_response("list_objects_v2", {"KeyCount": 0})
-    folder = tmp_path / "dev" / "m"
-    assert run_pipeline.S3Folder(client, "s3://bucket", "dev", "m").download(folder) == 0
-    assert not folder.exists() and not (tmp_path / "dev" / "m.s3-download").exists()
-
-
 def test_the_s3_client_reads_aws_region_as_the_bedrock_client_does(aws, monkeypatch):
     monkeypatch.setenv("AWS_REGION", "eu-west-1")  # boto3 alone would read only AWS_DEFAULT_REGION
     monkeypatch.setenv("RESULTS_S3_URI", "s3://bucket/harness")
-    mirror = run_pipeline.s3_folder("dev", "m")
-    assert mirror.client.meta.region_name == "eu-west-1" and str(mirror) == "s3://bucket/harness/dev/m/"
+    results = run_pipeline.s3_results()
+    assert results.client.meta.region_name == "eu-west-1"
+    assert results.target("results-MM-DD-HH-MM") == "s3://bucket/harness/results-MM-DD-HH-MM/"
 
 
-def test_upload_copies_every_file_under_the_experiment_and_model(s3, tmp_path):
+@pytest.mark.parametrize("uri, prefix", [("s3://bucket/harness/", "harness/"), ("s3://bucket", "")])
+def test_upload_copies_the_whole_results_folder_to_a_results_mm_dd_hh_mm_folder(s3, tmp_path, uri, prefix):
     client, stub = s3
-    folder = tmp_path / "dev" / "m"
-    (folder / "proxy_logs").mkdir(parents=True)
-    (folder / "instruction_only.jsonl").write_bytes(b"a\n")
-    (folder / "proxy_logs" / "r1.jsonl").write_bytes(b"b\n")
-    for key in ("instruction_only.jsonl", "proxy_logs/r1.jsonl"):
-        stub.add_response("put_object", {}, {"Bucket": "bucket", "Key": f"results/dev/m/{key}",
-                                             "Body": (folder / key).read_bytes()})
-    assert run_pipeline.S3Folder(client, "s3://bucket/results", "dev", "m", workers=1).upload(folder) == 2
+    results = tmp_path / "results"
+    (results / "dev" / "m" / "proxy_logs").mkdir(parents=True)
+    (results / "pilot" / "other").mkdir(parents=True)
+    files = {"dev/m/instruction_only.jsonl": b"a\n", "dev/m/proxy_logs/r1.jsonl": b"b\n",
+             "pilot/other/summary.md": b"c\n"}
+    for name, data in files.items():
+        (results / name).write_bytes(data)
+    for name, data in sorted(files.items()):
+        stub.add_response("put_object", {}, {"Bucket": "bucket", "Key": f"{prefix}results-03-07-09-05/{name}",
+                                             "Body": data})
+    when = datetime(2026, 3, 7, 9, 5, 59, tzinfo=timezone.utc)
+    assert run_pipeline.S3Results(client, uri, workers=1).upload(results, when) == (
+        3, f"s3://bucket/{prefix}results-03-07-09-05/")
     stub.assert_no_pending_responses()
-    assert run_pipeline.S3Folder(client, "s3://bucket/results", "dev", "m").upload(tmp_path / "missing") == 0
+    assert run_pipeline.S3Results(client, uri).upload(tmp_path / "missing", when)[0] == 0
+
+
+def test_the_folder_name_is_the_utc_time_of_the_upload(s3, tmp_path):
+    client, _ = s3
+    before = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    count, where = run_pipeline.S3Results(client, "s3://bucket/h").upload(tmp_path / "missing")
+    after = datetime.now(timezone.utc)
+    stamp = datetime.strptime(where, "s3://bucket/h/results-%m-%d-%H-%M/").replace(year=before.year,
+                                                                                    tzinfo=timezone.utc)
+    assert count == 0 and before <= stamp <= after

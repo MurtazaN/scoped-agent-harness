@@ -1,5 +1,5 @@
 """Runs the whole experiment in one command: checks both models, runs the tasks, judges and scores the answers, and
-mirrors the results folder to S3. It is the Docker image's default command.
+uploads the whole results folder to S3 at the end. It is the Docker image's default command.
 
     python scripts/run_pipeline.py --experiment pilot --tasks pilot --runs 1
     EXPERIMENT=final TASKS=all RUNS=5 RESULTS_S3_URI=s3://my-bucket/harness python scripts/run_pipeline.py
@@ -15,6 +15,7 @@ import signal
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -28,7 +29,6 @@ from evals.conditions import CONDITIONS  # noqa: E402
 from evals.judge import JUDGE_METHOD  # noqa: E402
 from scripts.check_hosts import check_model  # noqa: E402
 
-SYNC_EVERY_S = 300  # how often a running batch's results go to S3
 STOPPED_EXIT = 143  # 128 + SIGTERM, as a shell reports a stopped command
 
 
@@ -48,62 +48,40 @@ def parse_s3_uri(uri: str) -> tuple[str, str]:
     return parts.netloc, parts.path.strip("/")
 
 
-class S3Folder:
-    """One results folder, mirrored at s3://<bucket>/<prefix>/<experiment>/<model>/."""
+class S3Results:
+    """Where the results folder goes at the end: s3://<bucket>/<prefix>/results-MM-DD-HH-MM/, stamped in UTC."""
 
-    def __init__(self, client, uri: str, experiment: str, model: str, workers: int = 16) -> None:
-        self.bucket, base = parse_s3_uri(uri)
+    def __init__(self, client, uri: str, workers: int = 16) -> None:
+        self.bucket, self.base = parse_s3_uri(uri)
         self.client, self.workers = client, workers
-        self.prefix = "/".join(part for part in (base, experiment, model) if part)
 
-    def __str__(self) -> str:
-        return f"s3://{self.bucket}/{self.prefix}/"
+    def target(self, name: str) -> str:
+        """The S3 folder of one upload, such as s3://bucket/harness/results-12-13-14-05/."""
+        return f"s3://{self.bucket}/" + "".join(part + "/" for part in (self.base, name) if part)
 
-    def download(self, folder: Path) -> int:
-        """Copies the S3 folder into folder when folder does not exist yet, so a new container resumes the runs an
-        earlier one finished; answers the number of files. An existing folder is newer than S3, so it is kept."""
-        if folder.exists():
-            return 0
-        staging = folder.with_name(folder.name + ".s3-download")
-        count = 0
-        for page in self.client.get_paginator("list_objects_v2").paginate(Bucket=self.bucket, Prefix=self.prefix + "/"):
-            for item in page.get("Contents", []):
-                relative = item["Key"][len(self.prefix) + 1:]
-                target = (staging / relative).resolve()
-                # Folder markers are skipped, and so is a key that would land outside the folder.
-                if not relative or relative.endswith("/") or not target.is_relative_to(staging.resolve()):
-                    continue
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(self.client.get_object(Bucket=self.bucket, Key=item["Key"])["Body"].read())
-                count += 1
-        if count:
-            staging.rename(folder)  # all or nothing: a failed download leaves no partial folder to resume from
-        return count
-
-    def upload(self, folder: Path) -> int:
-        """Copies every file in folder to the S3 folder, replacing what is there; answers the number of files."""
+    def upload(self, folder: Path, when: datetime | None = None) -> tuple[int, str]:
+        """Copies every file in folder, keeping its path below folder, to a new results-MM-DD-HH-MM folder; answers
+        the number of files and the S3 folder."""
+        target = self.target(f"results-{when or datetime.now(timezone.utc):%m-%d-%H-%M}")
+        prefix = target.removeprefix(f"s3://{self.bucket}/").rstrip("/")
         files = sorted(path for path in folder.rglob("*") if path.is_file()) if folder.exists() else []
 
         def put(path: Path) -> None:
-            key = f"{self.prefix}/{path.relative_to(folder).as_posix()}"
+            key = f"{prefix}/{path.relative_to(folder).as_posix()}"
             self.client.put_object(Bucket=self.bucket, Key=key, Body=path.read_bytes())
 
         with ThreadPoolExecutor(max_workers=self.workers) as pool:
             list(pool.map(put, files))
-        return len(files)
+        return len(files), target
 
 
-def run_step(command: list[str], sync=None) -> int:
-    """Runs one harness command from the repository root and answers its exit code; while it runs, sync() is called
-    every SYNC_EVERY_S seconds. A Stopped signal stops the command first."""
+def run_step(command: list[str]) -> int:
+    """Runs one harness command from the repository root and answers its exit code. A Stopped signal stops the
+    command first."""
     print(f"pipeline: {' '.join(command[1:])}", flush=True)
     process = subprocess.Popen(command, cwd=ROOT)
     try:
-        while True:
-            try:
-                return process.wait(timeout=SYNC_EVERY_S if sync else None)
-            except subprocess.TimeoutExpired:
-                sync()
+        return process.wait()
     finally:
         if process.poll() is None:
             process.terminate()
@@ -126,8 +104,8 @@ def check_models(model: str, judge: str) -> list[str]:
     return problems
 
 
-def s3_folder(experiment: str, model: str) -> S3Folder | None:
-    """The S3 mirror RESULTS_S3_URI names, or None when it is not set."""
+def s3_results() -> S3Results | None:
+    """The S3 folder RESULTS_S3_URI names, or None when it is not set."""
     uri = setting("RESULTS_S3_URI")
     if not uri:
         return None
@@ -138,7 +116,7 @@ def s3_folder(experiment: str, model: str) -> S3Folder | None:
     # boto3 itself reads only AWS_DEFAULT_REGION, so AWS_REGION, which the Bedrock client reads, is passed on here.
     client = boto3.client("s3", region_name=setting("AWS_REGION") or None,
                           config=Config(retries={"mode": "standard", "total_max_attempts": 5}))
-    return S3Folder(client, uri, experiment, model)
+    return S3Results(client, uri)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -155,7 +133,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--results-dir", default="results", help="default results")
     parser.add_argument("--skip-check", action="store_true", help="skip the request to each model before the runs")
     args = parser.parse_args(argv)
-    # run_eval.py's rule, checked first because the experiment names a folder the S3 download writes into
+    # run_eval.py's rule, checked first because the experiment names a folder
     if not re.fullmatch(r"[A-Za-z0-9._]+", args.experiment) or not args.experiment.strip("."):
         parser.error("--experiment may hold only letters, digits, '.' and '_', and not only dots")
     try:
@@ -170,22 +148,20 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(f"{flag} {key!r} is not a MODELS key; choose from {list(MODELS)}")
     if model == judge:
         parser.error(f"the judge must be a different model from the agent, {model!r}: a model judging itself is biased")
-    folder = (ROOT / args.results_dir / args.experiment / model).resolve()
+    results = (ROOT / args.results_dir).resolve()
+    folder = results / args.experiment / model
     try:
-        s3 = s3_folder(args.experiment, model)
+        s3 = s3_results()
     except ValueError as exc:
         parser.error(str(exc))
 
     print(f"pipeline: agent {model} ({MODELS[model]['model_id']}), judge {judge} ({MODELS[judge]['model_id']}); "
           f"experiment {args.experiment}, tasks {args.tasks}, {args.runs} run(s); results in {folder}"
-          + (f", saved to {s3}" if s3 else ""), flush=True)
+          + (f"; at the end {results} goes to {s3.target('results-MM-DD-HH-MM')}" if s3 else ""), flush=True)
     handlers = {sig: signal.signal(sig, _stop) for sig in (signal.SIGTERM, signal.SIGINT)}
     python = sys.executable
+    ran = False  # the upload is skipped when nothing ran
     try:
-        if s3 and folder.exists():
-            print(f"pipeline: {folder} exists, so it is resumed as it is, not downloaded", flush=True)
-        elif s3:
-            print(f"pipeline: downloaded {s3.download(folder)} files from {s3}", flush=True)
         if not args.skip_check:
             problems = check_models(model, judge)
             if problems:
@@ -193,15 +169,10 @@ def main(argv: list[str] | None = None) -> int:
                       file=sys.stderr)
                 return 1
 
-        def sync() -> None:
-            try:
-                s3.upload(folder)
-            except Exception as exc:  # a failed mirror must not stop the batch; the final upload retries it
-                print(f"pipeline: could not save to {s3}: {exc!r}", file=sys.stderr)
-
+        ran = True
         status = {"run_eval": run_step([python, "run_eval.py", "--experiment", args.experiment, "--model", model,
                                         "--tasks", args.tasks, "--runs", str(args.runs), "--results-dir",
-                                        str(folder.parent.parent)], sync if s3 else None)}
+                                        str(results)])}
         if status["run_eval"] == 2:
             return 2
         records = [folder / f"{condition}.jsonl" for condition in CONDITIONS]
@@ -218,8 +189,9 @@ def main(argv: list[str] | None = None) -> int:
         for sig in handlers:
             signal.signal(sig, signal.SIG_IGN)  # the final upload must not be interrupted
         try:
-            if s3:
-                print(f"pipeline: uploaded {s3.upload(folder)} files to {s3}", flush=True)
+            if s3 and ran:
+                count, where = s3.upload(results)
+                print(f"pipeline: uploaded {count} files from {results} to {where}", flush=True)
         finally:
             for sig, handler in handlers.items():
                 signal.signal(sig, handler)

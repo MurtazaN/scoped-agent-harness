@@ -8,8 +8,8 @@ Run from the repository root with the `.venv` active.
 
 | Suite | Command | Expected |
 |---|---|---|
-| Python unit tests | `python -m pytest` | `338 passed` |
-| The same tests inside the harness image | `docker run --rm --entrypoint python scoped-agent-harness:latest -m pytest -q -p no:cacheprovider` | `338 passed` |
+| Python unit tests | `python -m pytest` | `339 passed` |
+| The same tests inside the harness image | `docker run --rm --entrypoint python scoped-agent-harness:latest -m pytest -q -p no:cacheprovider` | `339 passed` |
 | Content check, test fixture | `python scripts/check_content.py --data-dir tests/fixtures/mailbox --tasks tests/fixtures/tasks.yaml --require-review all` | Eight `ok` lines, then the counts |
 | Content check, study content | `python scripts/check_content.py --require-review pilot` | Every line `ok` once the pilot tasks are signed off |
 | Proxy unit tests (Java) | `cd proxy && ./mvnw -B test` | `Tests run: 56, Failures: 0` |

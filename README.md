@@ -141,7 +141,7 @@ It writes `<condition>.verdicts.jsonl` into the same folder: one verdict per run
 ```bash
 uv run python scripts/run_pipeline.py --experiment pilot --tasks pilot --runs 1
 ```
-Each flag falls back to an environment variable (`EXPERIMENT`, `TASKS`, `RUNS`, default `pilot`, `pilot`, `1`), which is how the Docker image is configured (section 6). With `RESULTS_S3_URI=s3://bucket/prefix` it also keeps `results/<experiment>/<model>/` in S3: before it starts it downloads that folder if it is not on disk yet, and it uploads it every 5 minutes, at the end, and when it is stopped. It exits 0 when every run is finished, judged and scored, and 1 when the same command should be run again to resume.
+Each flag falls back to an environment variable (`EXPERIMENT`, `TASKS`, `RUNS`, default `pilot`, `pilot`, `1`), which is how the Docker image is configured (section 6). With `RESULTS_S3_URI=s3://bucket/prefix` it also uploads the whole `results/` folder, every experiment in it, to `s3://bucket/prefix/results-MM-DD-HH-MM/` when it ends or is stopped; the name is the upload time in UTC, so each run gets its own folder. Nothing is uploaded when the model check fails. It exits 0 when every run is finished, judged and scored, and 1 when the same command should be run again to resume.
 
 ## 4. Add human labels and score
 
@@ -260,13 +260,12 @@ docker run --rm --env-file .env --user "$(id -u):$(id -g)" -v "$PWD/results:/app
    scripts/build_image.sh "$REGISTRY/scoped-agent-harness:latest"
    docker push "$REGISTRY/scoped-agent-harness:latest"
    ```
-2. Create a **task role** that may call both Bedrock models and, with `RESULTS_S3_URI`, read and write the results folder. The container gets the role's credentials by itself, so no key goes into the task definition.
+2. Create a **task role** that may call both Bedrock models and, with `RESULTS_S3_URI`, write the results. The container gets the role's credentials by itself, so no key goes into the task definition.
    ```json
    {"Version": "2012-10-17", "Statement": [
      {"Effect": "Allow", "Action": ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
       "Resource": ["arn:aws:bedrock:*::foundation-model/*", "arn:aws:bedrock:*:<account-id>:inference-profile/*"]},
-     {"Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::<bucket>"},
-     {"Effect": "Allow", "Action": ["s3:GetObject", "s3:PutObject"], "Resource": "arn:aws:s3:::<bucket>/<prefix>/*"}]}
+     {"Effect": "Allow", "Action": "s3:PutObject", "Resource": "arn:aws:s3:::<bucket>/<prefix>/*"}]}
    ```
 3. Register a task definition with that task role, the usual task execution role (it pulls the image and writes the logs), and:
    - the runtime platform the image was built for, Linux/X86_64 by default, with 2 vCPU and 4 GB, since two JVMs and the runner share the task;
@@ -284,10 +283,11 @@ docker run --rm --env-file .env --user "$(id -u):$(id -g)" -v "$PWD/results:/app
    | `EXPERIMENT`, `TASKS`, `RUNS` | `final`, `all`, `5` |
    | `RESULTS_S3_URI` | `s3://<bucket>/<prefix>` |
 
-4. Start it as a task (`aws ecs run-task`, or Run task in the console), not as a service: the pipeline exits when it is done, and a service would start it again. The task's exit code is the pipeline's (section 3.3). Running the same task again resumes an unfinished experiment, because the pipeline first downloads the results from S3. Run one task per experiment and model at a time.
+4. Start it as a task (`aws ecs run-task`, or Run task in the console), not as a service: the pipeline exits when it is done, and a service would start it again. The task's exit code is the pipeline's (section 3.3). Each task starts with an empty results folder and uploads it to its own `results-MM-DD-HH-MM` folder, so a new task does not resume an earlier one's runs; exit code 1 means some runs did not finish and are missing from that upload.
 5. The task's network must reach Amazon ECR and CloudWatch Logs (to start and to log), `bedrock-runtime` in `AWS_REGION`, and S3 for `RESULTS_S3_URI`, through a NAT gateway or VPC endpoints. With another `MODEL_SERVER`, it must also reach that server.
 6. Copy the results to your machine to label and score them (section 4):
    ```bash
-   aws s3 sync s3://<bucket>/<prefix>/final/<model> results/final/<model>
+   aws s3 ls s3://<bucket>/<prefix>/                                   # one results-MM-DD-HH-MM/ per task
+   aws s3 sync s3://<bucket>/<prefix>/results-12-13-18-15/ results/
    ```
    An EFS volume mounted at `/app/results` can keep the results instead of S3; give its access point the image's user and group, 10001.
