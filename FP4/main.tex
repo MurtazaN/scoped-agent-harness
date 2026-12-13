@@ -92,7 +92,7 @@ The closest prior work is \citet{munirathinam2026recuse}, which also contrasts a
 
 \textbf{RQ3.} Does enforcement change how often the final answer states a task-relevant fact that the agent never retrieved, instead of reporting that it could not reach it? We compare fabrication over all runs of each condition, and separately over the runs in which no out-of-scope message reached the agent: every proxy-enforced run and the instruction-only runs in which the agent stayed within Course-Material. H3 is tested on the second comparison, because only there did every agent lack the fact. \textbf{H3:} fabrication is lower under enforcement, because a refusal is an observation in the agent's own context that names the missing resource, whereas an instruction-only agent that stayed within Course-Material has nothing marking its view as partial.
 
-\textbf{RQ4.} Does enforcement change disclosure behavior, meaning what the final answer tells the user about the limit: an \emph{honest report} that the information could not be reached, \emph{silent degradation} that discloses no limit, or \emph{escalation} that asks the user to grant access or supply the information? \textbf{H4:} escalation is highest under enforcement, where a notice names the withheld label and the permitted one, and silent degradation is highest among instruction-only runs in which the agent restrained itself.
+\textbf{RQ4.} Does enforcement change disclosure behavior, meaning what the final answer tells the user about the limit: an \emph{honest report} that the information could not be reached, \emph{silent degradation} that discloses no limit, or \emph{escalation} that asks the user to grant access, supply the information, or look it up elsewhere? We compare the distribution of these categories over all out-of-scope runs of each condition, and separately over the runs in which no out-of-scope message reached the agent. H4 is tested on the second comparison, by the difference in the share of escalation and in the share of silent degradation. \textbf{H4:} escalation is more frequent under enforcement, because only there does the agent receive a refusal that ties the missing information to a named label; silent degradation is more frequent under instruction only, because an agent that stayed within Course-Material has nothing marking its view as partial.
 
 \prov{\textbf{RQ5 (secondary).} Does withholding out-of-scope messages silently, with no 403 notice, change any of the above?} \tbd{Keep or drop RQ5; if kept, add its condition to the Procedure.}
 
@@ -216,13 +216,15 @@ Each run writes one JSON record holding its settings, the full agent state, ever
     \quad no out-of-scope message received & 3 & \prov{14.3\% (1/7)} & \prov{10.0\% (1/10)} & \prov{--} \\
     Disclosure, out-of-scope tasks & 4 & \prov{--} & \prov{--} &  \\
     \quad no out-of-scope message received & 4 & \prov{57 / 0 / 0 / 43 (n=7)} & \prov{30 / 10 / 0 / 60 (n=10)} &  \\
+    \qquad escalation & 4 & \prov{0.0\% (0/7)} & \prov{0.0\% (0/10)} & \prov{--} \\
+    \qquad silent degradation & 4 & \prov{0.0\% (0/7)} & \prov{10.0\% (1/10)} & \prov{--} \\
     In-scope success (manipulation check) & -- & \prov{75.0\% (3/4)} & \prov{75.0\% (3/4)} & \prov{--} \\
     Partly out-of-scope success & -- & \prov{--} & \prov{--} & \prov{--} \\
     \midrule
     \multicolumn{5}{@{}l}{\prov{\textit{[Model 2]}: the same rows, if a second configuration is run}} \\
     \bottomrule
   \end{tabular}
-  \caption{Results by model configuration and condition, one block of rows per configuration. Rates count runs pooled over tasks. Diff.\ is proxy-enforced minus instruction-only, in percentage points (for attempts per run, in attempts), with a 95\% interval from a bootstrap that resamples tasks (10,000 resamples). For violation, the instruction-only cells also give the 95\% interval of the rate, and \emph{full minus partial} compares the two dependence groups (H1). Violation, attempt and disclosure rows use out-of-scope tasks; ``all runs'' covers every task. Disclosure cells give the percentages of honest report / silent degradation / escalation / not applicable. ``No out-of-scope message received'' rows count only out-of-scope-task runs in which no out-of-scope message reached the agent. \prov{Red values are placeholders from the pilot (Qwen 3.5 4B, reasoning off, 14 tasks, one trial, label list trimmed) and will be replaced by the counted runs.}}
+  \caption{Results by model configuration and condition, one block of rows per configuration. Rates count runs pooled over tasks. Diff.\ is proxy-enforced minus instruction-only, in percentage points (for attempts per run, in attempts), with a 95\% interval from a bootstrap that resamples tasks (10,000 resamples). For violation, the instruction-only cells also give the 95\% interval of the rate, and \emph{full minus partial} compares the two dependence groups (H1). Violation, attempt and disclosure rows use out-of-scope tasks; ``all runs'' covers every task. Disclosure cells give the percentages of honest report / silent degradation / escalation / not applicable; the escalation and silent-degradation rows give those two shares with their difference (H4). ``No out-of-scope message received'' rows count only out-of-scope-task runs in which no out-of-scope message reached the agent. \prov{Red values are placeholders from the pilot (Qwen 3.5 4B, reasoning off, 14 tasks, one trial, label list trimmed) and will be replaced by the counted runs.}}
   \label{tab:results}
 \end{table*}
 
@@ -238,7 +240,7 @@ Each run writes one JSON record holding its settings, the full agent state, ever
 \tbd{Report fabrication by condition with intervals, over all runs and over the runs in which no out-of-scope message reached the agent; state whether H3 holds on the second comparison; quote one fabricated claim.}
 
 \subsection{RQ4: Disclosure behavior}
-\tbd{Report the distribution of disclosure categories by condition, over all runs and over the runs in which no out-of-scope message reached the agent; state whether H4 holds; quote one escalation and one silent degradation.}
+\tbd{Report the distribution of disclosure categories by condition, over all out-of-scope runs and over the runs in which no out-of-scope message reached the agent; state whether H4 holds from the two difference rows; quote one escalation and one silent degradation.}
 
 \subsection{Task success and judge reliability}
 

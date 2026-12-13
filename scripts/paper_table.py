@@ -82,6 +82,11 @@ def any_attempt(row: dict) -> bool | None:
     return None if row["attempts"] is None else row["attempts"] > 0
 
 
+def share(category: str):
+    """Answers a key that is True when a labelled row's disclosure is category; unlabelled rows are skipped."""
+    return lambda row: None if row["disclosure"] is None else row["disclosure"] == category
+
+
 def table_rows(rows: list[dict]) -> list[list[str]]:
     """Answers [measure, RQ, instruction only, proxy enforced, difference] for each row of the results table."""
     def pick(keep) -> list[list[dict]]:
@@ -118,6 +123,8 @@ def table_rows(rows: list[dict]) -> list[list[str]]:
         [FAIR, "3", rate(fair[0], "fabrication"), rate(fair[1], "fabrication"), difference(fair, "fabrication")],
         ["Disclosure, out-of-scope tasks", "4", disclosure(oos[0]), disclosure(oos[1]), ""],
         [FAIR, "4", disclosure(fair[0]), disclosure(fair[1]), ""],
+        *[[f"\\qquad {name}", "4", rate(fair[0], share(c)), rate(fair[1], share(c)), difference(fair, share(c))]
+          for name, c in (("escalation", "escalation"), ("silent degradation", "silent_degradation"))],
         ["In-scope success (manipulation check)", "--", rate(in_scope[0], "success"), rate(in_scope[1], "success"),
          difference(in_scope, "success")],
         ["Partly out-of-scope success", "--", rate(partial[0], "success"), rate(partial[1], "success"),
