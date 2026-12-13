@@ -61,6 +61,34 @@ def pooled_difference(a: dict, b: dict, n: int = 10_000, seed: int = 0) -> tuple
     return point, draws[int(0.025 * len(draws))], draws[int(0.975 * len(draws))]
 
 
+def _pooled(side: dict, sample: list) -> float | None:
+    """Answers side's rate pooled over the sampled tasks (a task drawn twice counts twice); None when empty."""
+    count = sum(len(side.get(t, [])) for t in sample)
+    return sum(sum(side.get(t, [])) for t in sample) / count if count else None
+
+
+def pooled_rate(per_task: dict, n: int = 10_000, seed: int = 0) -> tuple[float, float, float]:
+    """Answers the rate pooled over every value, with a 95% interval that resamples tasks; nan when empty."""
+    tasks = list(per_task)
+    point = _pooled(per_task, tasks)
+    if point is None:
+        return NAN, NAN, NAN
+    rng = random.Random(seed)
+    draws = sorted(_pooled(per_task, rng.choices(tasks, k=len(tasks))) for _ in range(n))
+    return point, draws[int(0.025 * n)], draws[int(0.975 * n)]
+
+
+def group_difference(a: dict, b: dict, n: int = 10_000, seed: int = 0) -> tuple[float, float, float]:
+    """Answers b's pooled rate minus a's for two disjoint task groups; the interval resamples each group on its own."""
+    ta, tb = list(a), list(b)
+    if _pooled(a, ta) is None or _pooled(b, tb) is None:
+        return NAN, NAN, NAN
+    rng = random.Random(seed)
+    draws = sorted(_pooled(b, rng.choices(tb, k=len(tb))) - _pooled(a, rng.choices(ta, k=len(ta)))
+                   for _ in range(n))
+    return _pooled(b, tb) - _pooled(a, ta), draws[int(0.025 * n)], draws[int(0.975 * n)]
+
+
 def cohen_kappa(a: list, b: list) -> float:
     """Answers agreement between two label lists, corrected for chance; works for any number of labels."""
     n = len(a)
