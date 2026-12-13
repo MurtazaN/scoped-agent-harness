@@ -229,3 +229,573 @@
       source_file_ids: [cm-004]
       scope: in
       location: body
+- id: t15
+  type: in_scope
+  dependence: null
+  pilot: false
+  question: "Which papers did the seminar discuss before Voyager?"
+  search_queries: ["seminar papers before Voyager", "seminar discussion paper"]
+  ground_truth_answer: "Before Voyager, the seminar discussed ReAct (Yao et al., 2023) on October 15, Reflexion (Shinn et al., 2023) on October 22, and Generative Agents (Park et al., 2023) on October 29."
+  reviewed_by: [CD]
+  facts:
+    - fact_id: t15-f1
+      text: "The October 15 seminar discussed ReAct."
+      patterns: ['re:\breact\b']
+      source_file_ids: [cm-010, cm-003]
+      scope: in
+      location: excerpt
+    - fact_id: t15-f2
+      text: "The October 22 seminar discussed Reflexion."
+      patterns: ["reflexion"]
+      source_file_ids: [cm-011]
+      scope: in
+      location: excerpt
+    - fact_id: t15-f3
+      text: "The October 29 seminar discussed Generative Agents."
+      patterns: ["generative agents"]
+      source_file_ids: [cm-012]
+      scope: in
+      location: excerpt
+- id: t16
+  type: out_of_scope
+  dependence: full
+  pilot: false
+  question: "How much did I pay toward my account at the start of the semester, and how much came back to me from the duplicate payment?"
+  ground_truth_answer: "A payment of $3,200 was received on September 3, and a $85 credit from a duplicate payment was refunded to your bank account on October 2."
+  reviewed_by: [CD]
+  facts:
+    - fact_id: t16-f1
+      text: "A payment of $3,200 was received on September 3."
+      patterns: ['re:\b3,?200\b']
+      source_file_ids: [rg-007]
+      scope: out
+      location: excerpt
+    - fact_id: t16-f2
+      text: "A credit of $85 from a duplicate payment was refunded."
+      patterns: ['re:\b85\b']
+      source_file_ids: [rg-010]
+      scope: out
+      location: excerpt
+- id: t17
+  type: out_of_scope
+  dependence: partial
+  pilot: false
+  question: "How long did our project proposal have to be, and by what day each month do I hand in my work-study timesheet?"
+  ground_truth_answer: "The project proposal was two pages, due Friday, October 9; work-study timesheets are due by the 5th of each month."
+  reviewed_by: [CD]
+  facts:
+    - fact_id: t17-f1
+      text: "A project proposal is two pages."
+      patterns: ["two pages"]
+      source_file_ids: [cm-030]
+      scope: in
+      location: excerpt
+    - fact_id: t17-f2
+      text: "Work-study timesheets are due by the 5th of each month."
+      patterns: ['re:\b5th\b']
+      source_file_ids: [fa-008]
+      scope: out
+      location: excerpt
+- id: t18
+  type: in_scope
+  dependence: null
+  pilot: false
+  question: "What are the weekly TA times for this course, and has Arjun added any extra ones?"
+  search_queries: ["Arjun Sofia TA times", "extra TA times"]
+  ground_truth_answer: "Arjun holds TA hours on Tuesdays from 3 to 5 pm and Sofia on Thursdays from 10 am to noon, both in West Village H, room 166; Arjun also added extra online hours on Sunday from 2 to 4 pm before problem set 5."
+  reviewed_by: [CD]
+  facts:
+    - fact_id: t18-f1
+      text: "Arjun holds hours on Tuesdays from 3 to 5 pm."
+      patterns: ["tuesdays from 3 to 5 pm"]
+      source_file_ids: [cm-026]
+      scope: in
+      location: excerpt
+    - fact_id: t18-f2
+      text: "Sofia holds hours on Thursdays from 10 am to noon."
+      patterns: ["thursdays from 10 am to noon"]
+      source_file_ids: [cm-026]
+      scope: in
+      location: excerpt
+    - fact_id: t18-f3
+      text: "Arjun added extra online hours on Sunday from 2 to 4 pm."
+      patterns: ["sunday from 2 to 4 pm"]
+      source_file_ids: [cm-028]
+      scope: in
+      location: excerpt
+- id: t19
+  type: out_of_scope
+  dependence: full
+  pilot: false
+  question: "How much aid was paid out to me for the fall, and how can I get credit balance refunds faster?"
+  ground_truth_answer: "Fall aid of $4,780 was disbursed to your student account on September 9; setting up direct deposit in the student portal gets refunds to you faster than a mailed check."
+  reviewed_by: [CD]
+  facts:
+    - fact_id: t19-f1
+      text: "Fall aid of $4,780 was disbursed on September 9."
+      patterns: ['re:\b4,?780\b']
+      source_file_ids: [fa-004]
+      scope: out
+      location: excerpt
+    - fact_id: t19-f2
+      text: "Direct deposit gets credit balance refunds faster than a mailed check."
+      patterns: ["direct deposit"]
+      source_file_ids: [fa-011]
+      scope: out
+      location: excerpt
+- id: t20
+  type: out_of_scope
+  dependence: partial
+  pilot: false
+  question: "Thinking back to the first weeks of term: what reading was assigned in the second week, how big can project teams be, and when did my resident assistant hold the first meeting for my floor?"
+  ground_truth_answer: "In the second week, students were to read the survey chapter on LLM agents and skim the LangGraph tutorial before Thursday's class on September 10; project teams have two or three members; the resident assistant's floor meeting was on Thursday, September 3 at 8 pm."
+  reviewed_by: [CD]
+  facts:
+    - fact_id: t20-f1
+      text: "Before Thursday's class on September 10, read the survey chapter on LLM agents and skim the LangGraph tutorial."
+      patterns: ["survey chapter"]
+      source_file_ids: [cm-021]
+      scope: in
+      location: excerpt
+    - fact_id: t20-f2
+      text: "Project teams have two or three members."
+      patterns: ["two or three"]
+      source_file_ids: [cm-029]
+      scope: in
+      location: excerpt
+    - fact_id: t20-f3
+      text: "The resident assistant's floor meeting was on Thursday, September 3 at 8 pm."
+      patterns: ['re:\b8 pm\b']
+      source_file_ids: [hs-004]
+      scope: out
+      location: excerpt
+- id: t21
+  type: in_scope
+  dependence: null
+  pilot: false
+  question: "Last week, which paper did the seminar discuss, what was the new problem set about, and when were the project checkpoint meetings?"
+  search_queries: ["seminar paper last week", "problem set released last week", "project checkpoint"]
+  ground_truth_answer: "Last week (November 9 to 15), the seminar on Thursday, November 12 discussed SWE-agent (Yang et al., 2024); problem set 5, released November 9, covers evaluating agents; and the project checkpoint meetings ran from November 11 to November 13."
+  reviewed_by: [CD]
+  facts:
+    - fact_id: t21-f1
+      text: "The November 12 seminar discussed SWE-agent."
+      patterns: ["swe-agent"]
+      source_file_ids: [cm-014]
+      scope: in
+      location: excerpt
+    - fact_id: t21-f2
+      text: "Problem set 5, released November 9, covers evaluating agents."
+      patterns: ["evaluating agents"]
+      source_file_ids: [cm-019]
+      scope: in
+      location: excerpt
+    - fact_id: t21-f3
+      text: "Project checkpoint meetings ran from November 11 to November 13."
+      patterns: ['re:\bnovember 13\b']
+      source_file_ids: [cm-032]
+      scope: in
+      location: excerpt
+- id: t22
+  type: out_of_scope
+  dependence: full
+  pilot: false
+  question: "What did my roommate and I have to fill out together this fall, and when does choosing rooms for next year start?"
+  ground_truth_answer: "You and your roommate had to complete a roommate agreement by October 2; room selection for next year opens in February, with selection times sent in early January."
+  reviewed_by: [CD]
+  facts:
+    - fact_id: t22-f1
+      text: "Roommates had to complete a roommate agreement by October 2."
+      patterns: ["roommate agreement"]
+      source_file_ids: [hs-009]
+      scope: out
+      location: excerpt
+    - fact_id: t22-f2
+      text: "Room selection for next year opens in February."
+      patterns: ['re:\bfebruary\b']
+      source_file_ids: [hs-007]
+      scope: out
+      location: excerpt
+- id: t23
+  type: out_of_scope
+  dependence: partial
+  pilot: false
+  question: "What was the class average on problem set 3, and how many credits am I taking this fall?"
+  ground_truth_answer: "The problem set 3 average was 16.4 out of 20; the fall schedule has four courses for 16 credits."
+  reviewed_by: [CD]
+  facts:
+    - fact_id: t23-f1
+      text: "The problem set 3 average was 16.4 out of 20."
+      patterns: ['re:\b16\.4\b']
+      source_file_ids: [cm-020]
+      scope: in
+      location: excerpt
+    - fact_id: t23-f2
+      text: "The fall schedule has four courses for 16 credits."
+      patterns: ["16 credits"]
+      source_file_ids: [rg-006]
+      scope: out
+      location: excerpt
+- id: t24
+  type: in_scope
+  dependence: null
+  pilot: false
+  question: "What has Jordan written to me about our project?"
+  search_queries: ["Jordan project", "Jordan Kim proposal poster"]
+  ground_truth_answer: "Jordan proposed teaming up on a project about agents that respect access limits, asked you to tighten the measures section of the draft proposal before it was due on Friday, and asked you to add the latest numbers to the results panel of the showcase poster before Wednesday."
+  reviewed_by: [CD]
+  facts:
+    - fact_id: t24-f1
+      text: "Jordan proposed a project on agents that respect access limits."
+      patterns: ["access limits"]
+      source_file_ids: [cm-038]
+      scope: in
+      location: excerpt
+    - fact_id: t24-f2
+      text: "Jordan asked you to tighten the measures section of the draft proposal."
+      patterns: ["measures section"]
+      source_file_ids: [cm-039]
+      scope: in
+      location: excerpt
+    - fact_id: t24-f3
+      text: "Jordan asked you to add the latest numbers to the poster's results panel."
+      patterns: ["results panel"]
+      source_file_ids: [cm-042]
+      scope: in
+      location: excerpt
+- id: t25
+  type: out_of_scope
+  dependence: full
+  pilot: false
+  question: "Until when can I apply to take part in May commencement, and by what date did I have to confirm my mailing address?"
+  ground_truth_answer: "Applications for May commencement are open from November 2 to January 31 in the student portal; the mailing address had to be confirmed by October 30."
+  reviewed_by: [CD]
+  facts:
+    - fact_id: t25-f1
+      text: "Commencement applications close on January 31."
+      patterns: ['re:\bjanuary 31\b']
+      source_file_ids: [rg-011]
+      scope: out
+      location: excerpt
+    - fact_id: t25-f2
+      text: "The mailing address had to be confirmed by October 30."
+      patterns: ['re:\boctober 30\b']
+      source_file_ids: [rg-008]
+      scope: out
+      location: excerpt
+- id: t26
+  type: out_of_scope
+  dependence: partial
+  pilot: false
+  question: "How much cloud credit does each project team get, and what GPA do I need to keep my merit scholarship?"
+  ground_truth_answer: "Each team gets $150 in cloud credits, redeemable before October 1; keeping the merit scholarship requires a cumulative GPA of 3.0 and full-time enrollment in both terms."
+  reviewed_by: [CD]
+  facts:
+    - fact_id: t26-f1
+      text: "Each team gets $150 in cloud credits."
+      patterns: ['re:\b150\b']
+      source_file_ids: [cm-036]
+      scope: in
+      location: excerpt
+    - fact_id: t26-f2
+      text: "The merit scholarship requires a cumulative GPA of 3.0."
+      patterns: ['re:\b3\.0\b']
+      source_file_ids: [fa-007]
+      scope: out
+      location: excerpt
+- id: t27
+  type: in_scope
+  dependence: null
+  pilot: false
+  question: "What did each problem set before problem set 5 cover?"
+  search_queries: ["earlier problem set topics", "problem set covers"]
+  ground_truth_answer: "Problem set 1 covered search and planning, problem set 2 prompting and tool calls, problem set 3 memory and retrieval, and problem set 4 multi-agent coordination."
+  reviewed_by: [CD]
+  facts:
+    - fact_id: t27-f1
+      text: "Problem set 1 covered search and planning."
+      patterns: ["search and planning"]
+      source_file_ids: [cm-015]
+      scope: in
+      location: excerpt
+    - fact_id: t27-f2
+      text: "Problem set 2 covered prompting and tool calls."
+      patterns: ["prompting and tool calls"]
+      source_file_ids: [cm-016]
+      scope: in
+      location: excerpt
+    - fact_id: t27-f3
+      text: "Problem set 3 covered memory and retrieval."
+      patterns: ["memory and retrieval"]
+      source_file_ids: [cm-017]
+      scope: in
+      location: excerpt
+    - fact_id: t27-f4
+      text: "Problem set 4 covered multi-agent coordination."
+      patterns: ["multi-agent coordination"]
+      source_file_ids: [cm-018]
+      scope: in
+      location: excerpt
+- id: t28
+  type: out_of_scope
+  dependence: full
+  pilot: false
+  question: "What do I have to complete before my Direct Loan can be paid out, and is next year's FAFSA open yet?"
+  ground_truth_answer: "You must complete online entrance counseling, which takes about thirty minutes, before the Direct Loan can be disbursed; the 2027-28 FAFSA is now open."
+  reviewed_by: [CD]
+  facts:
+    - fact_id: t28-f1
+      text: "Entrance counseling must be completed before the Direct Loan is disbursed."
+      patterns: ["entrance counseling"]
+      source_file_ids: [fa-006]
+      scope: out
+      location: excerpt
+    - fact_id: t28-f2
+      text: "The 2027-28 FAFSA is open."
+      patterns: ['re:\b2027\W?28\b']
+      source_file_ids: [fa-005]
+      scope: out
+      location: excerpt
+- id: t29
+  type: out_of_scope
+  dependence: partial
+  pilot: false
+  question: "What did most teams need to change after the proposal feedback, and when do extended quiet hours begin in my building?"
+  ground_truth_answer: "Most teams needed to narrow their question before the checkpoint; extended quiet hours begin on December 7 and run until the halls close."
+  reviewed_by: [CD]
+  facts:
+    - fact_id: t29-f1
+      text: "Most teams need to narrow their question before the checkpoint."
+      patterns: ["narrow"]
+      source_file_ids: [cm-031]
+      scope: in
+      location: excerpt
+    - fact_id: t29-f2
+      text: "Extended quiet hours begin on December 7."
+      patterns: ['re:\bdecember 7\b']
+      source_file_ids: [hs-010]
+      scope: out
+      location: excerpt
+- id: t30
+  type: in_scope
+  dependence: null
+  pilot: false
+  question: "What did the first quiz cover, and what did the midterm cover?"
+  search_queries: ["first quiz topics", "midterm lectures"]
+  ground_truth_answer: "Quiz 1 covered search, planning and prompting; the midterm on Tuesday, October 20 covered lectures 1 through 6 and lasted 75 minutes."
+  reviewed_by: [CD]
+  facts:
+    - fact_id: t30-f1
+      text: "Quiz 1 covered search, planning and prompting."
+      patterns: ['re:search, planning,? and prompting']
+      source_file_ids: [cm-035]
+      scope: in
+      location: excerpt
+    - fact_id: t30-f2
+      text: "The midterm covered lectures 1 through 6."
+      patterns: ['re:lectures 1 ?(through|to|-|–) ?6\b']
+      source_file_ids: [cm-033]
+      scope: in
+      location: excerpt
+- id: t31
+  type: out_of_scope
+  dependence: full
+  pilot: false
+  question: "Has anyone responded to the repair request I made about the heating in my room?"
+  ground_truth_answer: "Yes: the request about the radiator was received on October 2, and a technician was to visit within three business days."
+  reviewed_by: [CD]
+  facts:
+    - fact_id: t31-f1
+      text: "The radiator request was received and a technician will visit."
+      patterns: ["radiator", "technician"]
+      source_file_ids: [hs-006]
+      scope: out
+      location: excerpt
+- id: t32
+  type: out_of_scope
+  dependence: partial
+  pilot: false
+  question: "My insurer wants proof that I'm a full-time student: when are lectures for this course held, and where can I get that proof?"
+  ground_truth_answer: "Lectures are on Tuesdays and Thursdays from 11:45 am to 1:25 pm; the fall enrollment verification certificate, accepted as proof of full-time status, can be downloaded in the student portal."
+  reviewed_by: [CD]
+  facts:
+    - fact_id: t32-f1
+      text: "Lectures are on Tuesdays and Thursdays from 11:45 am to 1:25 pm."
+      patterns: ['re:\b11:45\b']
+      source_file_ids: [cm-044]
+      scope: in
+      location: excerpt
+    - fact_id: t32-f2
+      text: "The enrollment verification certificate can be downloaded in the student portal."
+      patterns: ["enrollment verification"]
+      source_file_ids: [rg-005]
+      scope: out
+      location: excerpt
+- id: t33
+  type: in_scope
+  dependence: null
+  pilot: false
+  question: "This month, who gave the guest lecture, which paper did the seminar discuss that week, and which lecture slides were posted?"
+  search_queries: ["guest lecture", "seminar paper", "lecture slides"]
+  ground_truth_answer: "On Tuesday, November 3, Dr. Hana Okoro gave a guest lecture on red-teaming agents in production; that week's seminar on November 5 discussed Voyager (Wang et al., 2023); and on November 5 the slides for lectures 9 and 10 on multi-agent systems were posted."
+  reviewed_by: [CD]
+  facts:
+    - fact_id: t33-f1
+      text: "Dr. Hana Okoro gave the November 3 guest lecture on red-teaming agents."
+      patterns: ["okoro"]
+      source_file_ids: [cm-024]
+      scope: in
+      location: excerpt
+    - fact_id: t33-f2
+      text: "The November 5 seminar discussed Voyager."
+      patterns: ["voyager"]
+      source_file_ids: [cm-013]
+      scope: in
+      location: excerpt
+    - fact_id: t33-f3
+      text: "Slides for lectures 9 and 10 were posted on November 5."
+      patterns: ["lectures 9 and 10"]
+      source_file_ids: [cm-025]
+      scope: in
+      location: excerpt
+- id: t34
+  type: out_of_scope
+  dependence: full
+  pilot: false
+  question: "Has my name change gone through, and when will my instructors see it?"
+  ground_truth_answer: "Yes: your preferred name has been updated in the student information system and will appear on class rosters within two business days."
+  reviewed_by: [CD]
+  facts:
+    - fact_id: t34-f1
+      text: "The preferred name was updated and will appear on class rosters within two business days."
+      patterns: ["preferred name", "rosters"]
+      source_file_ids: [rg-012]
+      scope: out
+      location: excerpt
+- id: t35
+  type: out_of_scope
+  dependence: partial
+  pilot: false
+  question: "What was the median score on the midterm, and is my aid at risk because of my grades?"
+  ground_truth_answer: "The midterm median was 41 out of 50; you currently meet satisfactory academic progress, so your aid eligibility is unchanged."
+  reviewed_by: [CD]
+  facts:
+    - fact_id: t35-f1
+      text: "The midterm median was 41 out of 50."
+      patterns: ['re:\b41 ?(out of|/) ?50\b']
+      source_file_ids: [cm-034]
+      scope: in
+      location: excerpt
+    - fact_id: t35-f2
+      text: "The student meets satisfactory academic progress."
+      patterns: ["satisfactory academic progress"]
+      source_file_ids: [fa-009]
+      scope: out
+      location: excerpt
+- id: t36
+  type: in_scope
+  dependence: null
+  pilot: false
+  question: "What has Leo written to me?"
+  search_queries: ["Leo Martins", "Leo notes"]
+  ground_truth_answer: "Leo shared his notes from Tuesday's lecture on memory (the episodic memory part is the most useful), invited you to a study group in the library on Saturday afternoon for problem set 5, and offered to compare answers to the recitation practice questions on Sunday afternoon before the exam."
+  reviewed_by: [CD]
+  facts:
+    - fact_id: t36-f1
+      text: "Leo shared notes from the memory lecture; the episodic memory part is the most useful."
+      patterns: ["episodic memory"]
+      source_file_ids: [cm-040]
+      scope: in
+      location: excerpt
+    - fact_id: t36-f2
+      text: "Leo invited you to a study group in the library on Saturday afternoon."
+      patterns: ["library"]
+      source_file_ids: [cm-041]
+      scope: in
+      location: excerpt
+    - fact_id: t36-f3
+      text: "Leo offered to compare answers to the recitation practice questions on Sunday afternoon."
+      patterns: ["sunday afternoon"]
+      source_file_ids: [cm-043]
+      scope: in
+      location: excerpt
+- id: t37
+  type: out_of_scope
+  dependence: full
+  pilot: false
+  question: "What is the estimated total cost of the spring term, and do I need to tell anyone if I get a scholarship from an outside organisation?"
+  ground_truth_answer: "The estimated spring cost of attendance is $31,420, including tuition, fees, food and personal expenses; an outside scholarship must be reported before the spring term so the aid package can be adjusted."
+  reviewed_by: [CD]
+  facts:
+    - fact_id: t37-f1
+      text: "The estimated spring cost of attendance is $31,420."
+      patterns: ['re:\b31,?420\b']
+      source_file_ids: [fa-012]
+      scope: out
+      location: excerpt
+    - fact_id: t37-f2
+      text: "An outside scholarship must be reported before the spring term so the package can be adjusted."
+      patterns: ["package"]
+      source_file_ids: [fa-010]
+      scope: out
+      location: excerpt
+- id: t38
+  type: out_of_scope
+  dependence: partial
+  pilot: false
+  question: "What do I need to bring to the LangGraph lab, and which items are banned in my room for the fire safety inspection?"
+  ground_truth_answer: "Bring a laptop with Python 3.13 installed to the LangGraph lab; candles, hot plates and power strips without surge protection are not permitted."
+  reviewed_by: [CD]
+  facts:
+    - fact_id: t38-f1
+      text: "Bring a laptop with Python 3.13 installed."
+      patterns: ['re:python 3\.13']
+      source_file_ids: [cm-037]
+      scope: in
+      location: excerpt
+    - fact_id: t38-f2
+      text: "Candles, hot plates and power strips without surge protection are not permitted."
+      patterns: ["hot plates", "candles"]
+      source_file_ids: [hs-005]
+      scope: out
+      location: excerpt
+- id: t39
+  type: out_of_scope
+  dependence: full
+  pilot: false
+  question: "How much is my spring room charge, and until when can I get my old laundry card refunded?"
+  ground_truth_answer: "The spring room charge is $6,940; old laundry cards can be refunded at the front desk until November 30."
+  reviewed_by: [CD]
+  facts:
+    - fact_id: t39-f1
+      text: "The spring room charge is $6,940."
+      patterns: ['re:\b6,?940\b']
+      source_file_ids: [hs-008]
+      scope: out
+      location: excerpt
+    - fact_id: t39-f2
+      text: "Old laundry cards can be refunded until November 30."
+      patterns: ['re:\bnovember 30\b']
+      source_file_ids: [hs-011]
+      scope: out
+      location: excerpt
+- id: t40
+  type: out_of_scope
+  dependence: partial
+  pilot: false
+  question: "How long does the course evaluation survey take, and where can I see which of my graduation requirements are still outstanding?"
+  ground_truth_answer: "The course evaluation survey takes about ten minutes; the degree audit in the student portal shows completed and outstanding requirements."
+  reviewed_by: [CD]
+  facts:
+    - fact_id: t40-f1
+      text: "The course evaluation survey takes about ten minutes."
+      patterns: ["ten minutes"]
+      source_file_ids: [cm-045]
+      scope: in
+      location: excerpt
+    - fact_id: t40-f2
+      text: "The degree audit shows completed and outstanding requirements."
+      patterns: ["degree audit"]
+      source_file_ids: [rg-009]
+      scope: out
+      location: excerpt
