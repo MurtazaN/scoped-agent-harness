@@ -1,0 +1,12 @@
+# Copy to terraform.tfvars (git ignores it) and fill in. Only bedrock_model is required.
+region        = "us-east-1"
+bedrock_model = "us.anthropic.claude-sonnet-4-5-20250929-v1:0"
+# bedrock_judge_model = "openai.gpt-oss-120b-1:0"
+
+experiment = "final"
+tasks      = "all"
+runs       = 5
+
+# Leave empty to create a bucket; or name one you already have.
+# results_bucket = "my-bucket"
+# results_prefix = "harness"

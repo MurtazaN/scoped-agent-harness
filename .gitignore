@@ -12,3 +12,8 @@ references/
 results/
 
 evals/data/human_labels/
+# Terraform: providers, state (it names your resources) and your own variables
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars

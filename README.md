@@ -253,6 +253,8 @@ docker run --rm --env-file .env --user "$(id -u):$(id -g)" -v "$PWD/results:/app
 
 ### 6.3. Run it on Amazon ECS
 
+[deploy/terraform/](deploy/terraform/README.md) creates all of this: a private VPC whose endpoints reach only ECR, CloudWatch Logs, Bedrock and S3, plus the repository, bucket, roles, cluster and task definition. The steps below do it by hand.
+
 1. Push the image to Amazon ECR (create the repository once with `aws ecr create-repository --repository-name scoped-agent-harness`):
    ```bash
    REGISTRY=<account-id>.dkr.ecr.<region>.amazonaws.com
