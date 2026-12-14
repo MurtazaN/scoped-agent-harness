@@ -4,11 +4,7 @@
 .venv/
 venv/
 
-logs/
 proxy/target/
 __pycache__/
 .pytest_cache/
 references/
-results/
-
-evals/data/human_labels/

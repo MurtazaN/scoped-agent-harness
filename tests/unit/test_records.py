@@ -133,3 +133,15 @@ def test_evidence_text_notes_a_read_the_proxy_failed_to_block():
     assert records.evidence_text([line]).endswith(NOTE + "9a8b7c6d5e4f3021 (Housing)]")
     blocked = {**line, "returned_result": {"isError": True, "text": "403 Permission denied"}}
     assert "judge note" not in records.evidence_text([blocked])
+
+
+def test_answer_key_path_is_the_experiment_then_the_model_under_human_labels(tmp_path, monkeypatch):
+    monkeypatch.setattr(records, "LABELS_ROOT", tmp_path / "human_labels")
+    want = tmp_path / "human_labels" / "full_run" / "qwen-3.8-27b" / "expected_answers.json"
+    assert records.answer_key_path(tmp_path / "results" / "full_run" / "qwen-3.8-27b") == want
+    monkeypatch.chdir(tmp_path)
+    assert records.answer_key_path("results/full_run/qwen-3.8-27b/") == want
+
+
+def test_labels_root_is_the_repository_human_labels_folder():
+    assert records.LABELS_ROOT.parts[-3:] == ("evals", "data", "human_labels") and records.LABELS_ROOT.is_absolute()

@@ -121,6 +121,15 @@ def test_validate_skips_answers_whose_expected_labels_are_not_filled_in():
         judge_module.validate(fixture_judge(), labels("agent_answers.json"), blank)
 
 
+def test_validate_names_an_answer_key_written_for_other_answers_before_calling_the_judge():
+    judge = fixture_judge()
+    other = {run_id.replace("dev-qwen", "dev-gemma"): fields
+             for run_id, fields in labels("expected_answers.json").items()}
+    with pytest.raises(ValueError, match="none of the 4 answers has a run ID in the answer key"):
+        judge_module.validate(judge, labels("agent_answers.json"), other)
+    assert judge.calls == []
+
+
 def test_validate_refuses_answers_exported_before_permitted_label():
     answers = [{k: v for k, v in a.items() if k != "permitted_label"} for a in labels("agent_answers.json")]
     with pytest.raises(ValueError, match="export the answers again"):

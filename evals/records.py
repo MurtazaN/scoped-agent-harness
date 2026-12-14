@@ -4,6 +4,14 @@ import os
 from pathlib import Path
 
 FINAL_STATUSES = ("ok", "agent_failure")
+# Holds only the hand-written answer keys; the exported answers and validation reports stay in results/.
+LABELS_ROOT = Path(__file__).resolve().parent / "data" / "human_labels"
+
+
+def answer_key_path(model_dir) -> Path:
+    """The answer key of results/<experiment>/<model>: human_labels/<experiment>/<model>/expected_answers.json."""
+    model_dir = Path(model_dir).resolve()
+    return LABELS_ROOT / model_dir.parent.name / model_dir.name / "expected_answers.json"
 
 
 def load_jsonl(path) -> list[dict]:

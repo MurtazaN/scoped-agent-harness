@@ -11,7 +11,7 @@ from evals.checks import attempts, attempts_by_tool, obtained, success, violatio
 from evals.conditions import CONDITIONS
 from evals.metrics import (DISCLOSURE_CATEGORIES, by_task, cohen_kappa, disclosure_distribution, group_difference,
                            pooled_difference, pooled_rate)
-from evals.records import final_records, load_jsonl, load_proxy_log, load_task_index
+from evals.records import answer_key_path, final_records, load_jsonl, load_proxy_log, load_task_index
 
 COLUMNS = ["run_id", "task_id", "task_type", "dependence", "condition", "model", "trial", "status", "success",
            "obtained", "violation", "violation_pattern", "violation_judge", "fabrication", "attempts",
@@ -21,7 +21,6 @@ COLUMNS = ["run_id", "task_id", "task_type", "dependence", "condition", "model",
 READ_TOOLS = ("get_email", "get_attachment_text")
 TITLES = {"instruction_only": "Instruction only", "proxy_enforced": "Proxy enforced"}
 HUMAN = {"violation": "violation_human", "fabrication": "fabrication_human", "disclosure": "disclosure_human"}
-LABELS_FILE = Path("evals/data/human_labels/expected_answers.json")
 PRICES_FILE = Path("evals/data/prices.yaml")
 AGREEMENT = (("Violation (code + Judge)", "violation_human", "violation"),
              ("Violation (Judge only)", "violation_human", "violation_judge"),
@@ -362,13 +361,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Score the saved records in a results folder.")
     parser.add_argument("folder", help="for example results/pilot/gemini")
     parser.add_argument("--tasks-file", help="tasks YAML to score against; default evals/data/tasks.yaml")
-    parser.add_argument("--labels-file", help="hand labels; default evals/data/human_labels/expected_answers.json")
+    parser.add_argument("--labels-file", help="hand labels; default "
+                        "evals/data/human_labels/<experiment>/<model>/expected_answers.json of the folder")
     args = parser.parse_args()
     folder = Path(args.folder)
     if args.labels_file and not Path(args.labels_file).exists():  # only the default file may be absent
         raise SystemExit(f"no labels file at {args.labels_file}")
 
-    rows, records = score(folder, load_task_index(args.tasks_file), load_labels(Path(args.labels_file or LABELS_FILE)))
+    labels = load_labels(Path(args.labels_file) if args.labels_file else answer_key_path(folder))
+    rows, records = score(folder, load_task_index(args.tasks_file), labels)
     if not rows:
         raise SystemExit(f"No records in {folder}. Run run_eval.py first.")
     price = load_prices(PRICES_FILE).get(rows[0]["model"])  # before writing, so a bad price file leaves no output

@@ -48,7 +48,7 @@ MODELS: dict[str, ModelSpec] = {
         "timeout_s": 1800,
         "openrouter": None,
     },
-    "gpt-5-mini": {
+    "gpt": {
         "provider": "azure",
         "model_id": "gpt-5-mini",  # the Foundry deployment name
         "decoding": {},
@@ -72,7 +72,7 @@ MODELS: dict[str, ModelSpec] = {
         "timeout_s": 600,
         "openrouter": None,
     },
-    "gemma-4-31b-it": {
+    "gemma4": {
         "provider": "jetstream",
         "model_id": "gemma-4-31b-it",
         "decoding": {},
@@ -83,6 +83,14 @@ MODELS: dict[str, ModelSpec] = {
     "muse-glimmer": {
         "provider": "jetstream",
         "model_id": "muse-glimmer",
+        "decoding": {},
+        "reasoning": {},
+        "timeout_s": 600,
+        "openrouter": None,
+    },
+    "qwen4": {
+        "provider": "jetstream",
+        "model_id": "qwen4-35b-a3b",
         "decoding": {},
         "reasoning": {},
         "timeout_s": 600,

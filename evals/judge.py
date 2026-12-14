@@ -59,6 +59,9 @@ def validate(judge, answers: list[dict], expected: dict) -> dict:
     if any("permitted_label" not in a for a in answers):
         raise ValueError("agent_answers.json has no permitted_label; export the answers again with "
                          "--export-answers --force")
+    if not any(a["run_id"] in expected for a in answers):  # run IDs name the experiment and the model
+        raise ValueError(f"none of the {len(answers)} answers has a run ID in the answer key; "
+                         "the key was written for other answers, such as another model's")
     labelled = [a for a in answers
                 if all(expected.get(a["run_id"], {}).get(field) is not None for field in FIELDS)]
     if not labelled:
