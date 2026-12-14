@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from evals import records
+
 ROOT = Path(__file__).resolve().parents[2]
 _spec = importlib.util.spec_from_file_location("run_pipeline", ROOT / "scripts" / "run_pipeline.py")
 run_pipeline = importlib.util.module_from_spec(_spec)
@@ -33,6 +35,7 @@ def steps(monkeypatch, tmp_path):
 
     monkeypatch.setattr(run_pipeline, "run_step", fake_run_step)
     monkeypatch.setattr(run_pipeline, "check_model", lambda name: None)
+    monkeypatch.setattr(records, "LABELS_ROOT", tmp_path / "human_labels")
     return calls, codes
 
 
@@ -40,24 +43,44 @@ def main(tmp_path, *extra):
     return run_pipeline.main(["--experiment", "exp", "--results-dir", str(tmp_path), *extra])
 
 
-def test_runs_then_judges_both_conditions_then_scores(steps, tmp_path):
+def test_runs_then_judges_both_conditions_then_exports_answers_then_scores(steps, tmp_path):
     calls, _ = steps
     assert main(tmp_path) == 0
     folder = tmp_path / "exp" / MODEL
     assert calls == [
-        ("run_eval.py", ["--experiment", "exp", "--model", MODEL, "--tasks", "pilot", "--runs", "1",
+        ("run_eval.py", ["--experiment", "exp", "--model", MODEL, "--tasks", "all", "--runs", "1",
                          "--results-dir", str(tmp_path)]),
         ("judge_eval.py", ["--judge", JUDGE, str(folder / "instruction_only.jsonl")]),
         ("judge_eval.py", ["--judge", JUDGE, str(folder / "proxy_enforced.jsonl")]),
+        ("judge_eval.py", ["--export-answers", str(folder)]),
         ("score_eval.py", [str(folder)]),
     ]
 
 
-def test_passes_the_labels_file_to_score_eval(steps, tmp_path):
+def test_defaults_are_the_full_run_experiment_with_every_task_once(steps, tmp_path):
     calls, _ = steps
-    labels = tmp_path / "expected_answers.json"
-    assert main(tmp_path, "--labels-file", str(labels)) == 0
-    assert calls[-1] == ("score_eval.py", [str(tmp_path / "exp" / MODEL), "--labels-file", str(labels)])
+    run_pipeline.main(["--results-dir", str(tmp_path)])
+    assert calls[0] == ("run_eval.py", ["--experiment", "full_run", "--model", MODEL, "--tasks", "all", "--runs", "1",
+                                        "--results-dir", str(tmp_path)])
+
+
+@pytest.mark.parametrize("existing", ["answers", "key"])
+def test_no_export_when_the_answers_or_the_answer_key_already_exist(steps, tmp_path, existing):
+    calls, _ = steps
+    folder = tmp_path / "exp" / MODEL
+    path = folder / "agent_answers.json" if existing == "answers" else records.answer_key_path(folder)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("{}")
+    assert main(tmp_path) == 0
+    assert all(args[0] != "--export-answers" for _, args in calls)
+    assert calls[-1][0] == "score_eval.py"
+
+
+def test_a_failed_export_still_scores_and_exits_1(steps, tmp_path):
+    calls, codes = steps
+    codes[("judge_eval.py", str(tmp_path / "exp" / MODEL))] = 1
+    assert main(tmp_path) == 1
+    assert calls[-1][0] == "score_eval.py"
 
 
 def test_a_failed_model_check_runs_nothing(steps, tmp_path, monkeypatch):
@@ -71,7 +94,7 @@ def test_skip_check_does_not_call_the_models(steps, tmp_path, monkeypatch):
     calls, _ = steps
     monkeypatch.setattr(run_pipeline, "check_model", lambda name: pytest.fail("check_model was called"))
     assert main(tmp_path, "--skip-check") == 0
-    assert len(calls) == 4
+    assert len(calls) == 5
 
 
 def test_a_usage_error_in_run_eval_stops_before_judging(steps, tmp_path):
@@ -81,7 +104,7 @@ def test_a_usage_error_in_run_eval_stops_before_judging(steps, tmp_path):
     assert [script for script, _ in calls] == ["run_eval.py"]
 
 
-def test_unfinished_runs_are_still_judged_and_scored(steps, tmp_path):
+def test_unfinished_runs_are_judged_and_scored_but_not_exported(steps, tmp_path):
     calls, codes = steps
     codes["run_eval.py"] = 1
     assert main(tmp_path) == 1

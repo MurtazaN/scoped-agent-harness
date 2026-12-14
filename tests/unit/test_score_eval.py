@@ -9,6 +9,7 @@ import pytest
 import yaml
 
 import score_eval
+from evals import records
 from evals.records import load_jsonl, load_proxy_log, load_task_index
 
 REPO = Path(__file__).resolve().parent.parent.parent
@@ -372,3 +373,15 @@ def test_summary_warns_while_ok_runs_lack_a_judge_verdict(scored):
     rows, records = score_eval.score(folder, TASKS)
     assert ("4 ok runs have no judge verdict yet, so violation, fabrication and disclosure are incomplete; "
             "run judge_eval.py, then score again.") in score_eval.summarise(rows, records, "dev/qwen")
+
+def test_score_eval_main_reads_the_answer_key_of_the_folder_experiment_and_model(tmp_path, monkeypatch):
+    folder = tmp_path / "results" / "dev" / "qwen"
+    shutil.copytree(FIXTURE / "dev" / "qwen", folder)
+    monkeypatch.setattr(records, "LABELS_ROOT", tmp_path / "human_labels")
+    (tmp_path / "human_labels" / "dev" / "qwen").mkdir(parents=True)
+    shutil.copy(REPO / "tests" / "fixtures" / "human_labels" / "expected_answers.json",
+                tmp_path / "human_labels" / "dev" / "qwen" / "expected_answers.json")
+    monkeypatch.setattr(sys, "argv", ["score_eval.py", str(folder), "--tasks-file", str(FIXTURE / "tasks.yaml")])
+    score_eval.main()
+    summary = (folder / "summary.md").read_text(encoding="utf-8")
+    assert "| Field | Runs compared" in summary and "No hand labels match these runs" not in summary

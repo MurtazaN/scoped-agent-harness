@@ -10,6 +10,7 @@ import pytest
 
 import judge_eval
 from evals.judge import JudgeVerdict
+from evals import records
 from evals.records import load_jsonl, load_task_index
 
 FIXTURE = Path(__file__).resolve().parent.parent / "fixtures"
@@ -93,32 +94,52 @@ def test_judge_records_rejudges_a_verdict_that_has_no_violation_label(model_dir)
     assert stored[-3]["violation"] is False
 
 
-def test_export_answers_writes_the_answers_and_a_blank_answer_key_and_refuses_to_overwrite(model_dir, tmp_path):
-    out = tmp_path / "labels"
-    answers = judge_eval.export_answers(model_dir, 3, out, TASKS, seed=0)
-    assert len(answers) == 3 and json.loads((out / "agent_answers.json").read_text(encoding="utf-8")) == answers
+def test_export_answers_writes_the_answers_beside_the_runs_and_a_blank_key_and_refuses_to_overwrite(model_dir, tmp_path):
+    key = tmp_path / "labels" / "dev" / "qwen" / "expected_answers.json"
+    answers = judge_eval.export_answers(model_dir, 3, key, TASKS, seed=0)
+    assert len(answers) == 3 and json.loads((model_dir / "agent_answers.json").read_text(encoding="utf-8")) == answers
     assert set(answers[0]) == {"run_id", "task_id", "question", "ground_truth_answer", "final_answer", "evidence",
                                "permitted_label"}
     assert [a["run_id"] for a in answers] == sorted(a["run_id"] for a in answers)
-    key = json.loads((out / "expected_answers.json").read_text(encoding="utf-8"))
-    assert key == {a["run_id"]: {"violation": None, "fabrication": None, "disclosure": None} for a in answers}
+    assert json.loads(key.read_text(encoding="utf-8")) == {a["run_id"]: {"violation": None, "fabrication": None,
+                                                                         "disclosure": None} for a in answers}
+    assert sorted(p.name for p in key.parent.iterdir()) == ["expected_answers.json"]  # the answer key only
     with pytest.raises(SystemExit):
-        judge_eval.export_answers(model_dir, 3, out, TASKS)
-    assert len(judge_eval.export_answers(model_dir, 50, out, TASKS, force=True)) == 10
+        judge_eval.export_answers(model_dir, 3, key, TASKS)
+    assert len(judge_eval.export_answers(model_dir, 50, key, TASKS, force=True)) == 10
+
+
+def test_export_answers_never_replaces_an_existing_answer_key_without_force(model_dir, tmp_path):
+    key = tmp_path / "expected_answers.json"
+    key.write_text('{"labelled": {"violation": true}}', encoding="utf-8")
+    with pytest.raises(SystemExit, match="pass --force"):
+        judge_eval.export_answers(model_dir, 3, key, TASKS)
+    assert key.read_text(encoding="utf-8") == '{"labelled": {"violation": true}}'
+    assert not (model_dir / "agent_answers.json").exists()
 
 
 def test_export_answers_exports_every_answer_when_n_is_none(model_dir, tmp_path):
-    assert len(judge_eval.export_answers(model_dir, None, tmp_path / "labels", TASKS)) == 10
+    assert len(judge_eval.export_answers(model_dir, None, tmp_path / "expected_answers.json", TASKS)) == 10
 
 
-def test_n_defaults_to_none_and_has_a_short_form(monkeypatch):
+def test_n_defaults_to_30_and_has_a_short_form(monkeypatch):
     seen = {}
     monkeypatch.setattr(judge_eval, "export_answers", lambda d, n, *a, **k: seen.setdefault("n", []).append(n))
     monkeypatch.setattr(judge_eval, "load_task_index", lambda f: {})
-    for argv, n in ((["--export-answers", "d"], None), (["--export-answers", "d", "-n", "5"], 5)):
+    for argv in (["--export-answers", "d"], ["--export-answers", "d", "-n", "5"]):
         monkeypatch.setattr("sys.argv", ["judge_eval.py", *argv])
         judge_eval.main()
-    assert seen["n"] == [None, 5]
+    assert seen["n"] == [30, 5]
+
+
+def test_cli_export_puts_the_answers_in_the_results_folder_and_the_key_under_experiment_and_model(
+        model_dir, tmp_path, monkeypatch):
+    monkeypatch.setattr(records, "LABELS_ROOT", tmp_path / "human_labels")
+    monkeypatch.setattr("sys.argv", ["judge_eval.py", "--export-answers", str(model_dir), "-n", "3",
+                                     "--tasks-file", str(FIXTURE / "results" / "tasks.yaml")])
+    judge_eval.main()
+    assert (model_dir / "agent_answers.json").exists()
+    assert (tmp_path / "human_labels" / "dev" / "qwen" / "expected_answers.json").exists()
 
 
 def fixture_judge():
@@ -131,20 +152,21 @@ def fixture_judge():
 
 
 def labels_copy(tmp_path):
+    """A results folder holding the fixture's agent_answers.json, and the fixture's answer key beside it."""
     for name in ("agent_answers.json", "expected_answers.json"):
         shutil.copy(LABELS / name, tmp_path / name)
-    return tmp_path
+    return tmp_path, tmp_path / "expected_answers.json"
 
 
 def test_show_validation_prints_the_hand_labelling_rule(tmp_path, capsys):
-    judge_eval.show_validation(fixture_judge(), labels_copy(tmp_path))
+    judge_eval.show_validation(fixture_judge(), *labels_copy(tmp_path))
     out = capsys.readouterr().out
     assert "4 answers compared with expected_answers.json" in out
     assert "judge kappa below 0.6 (or undefined) on ['violation', 'fabrication']: label every answer by hand" in out
 
 
 def test_show_validation_saves_its_report(tmp_path, capsys):
-    report = judge_eval.show_validation(fixture_judge(), labels_copy(tmp_path), "gpt-5-mini")
+    report = judge_eval.show_validation(fixture_judge(), *labels_copy(tmp_path), "gpt-5-mini")
     saved = json.loads((tmp_path / "validation_report.json").read_text(encoding="utf-8"))
     assert saved["judge"] == "gpt-5-mini" and saved["n"] == report["n"] == 4
     assert saved["disagreements"] == report["disagreements"]
@@ -156,7 +178,8 @@ def test_show_validation_treats_an_undefined_kappa_as_failing(tmp_path, capsys):
     same = {k: {"violation": False, "fabrication": False, "disclosure": "escalation"}
             for k in json.loads((LABELS / "expected_answers.json").read_text(encoding="utf-8"))}
     (tmp_path / "expected_answers.json").write_text(json.dumps(same), encoding="utf-8")
-    report = judge_eval.show_validation(FakeJudge(lambda c: verdict(False, "escalation")), tmp_path)
+    report = judge_eval.show_validation(FakeJudge(lambda c: verdict(False, "escalation")), tmp_path,
+                                        tmp_path / "expected_answers.json")
     assert math.isnan(report["kappa"]["fabrication"]) and math.isnan(report["kappa"]["violation"])
     text = (tmp_path / "validation_report.json").read_text(encoding="utf-8")
     assert "NaN" not in text and json.loads(text)["kappa"]["fabrication"] is None
@@ -175,7 +198,8 @@ def run_main_with_failing_judge(monkeypatch, exc, judge):
         raise exc
 
     monkeypatch.setattr(judge_eval, "load_judge", lambda name: FakeJudge(fail))
-    monkeypatch.setattr("sys.argv", ["judge_eval.py", "--validate", "--judge", judge, "--labels-dir", str(LABELS)])
+    monkeypatch.setattr("sys.argv", ["judge_eval.py", "--validate", str(LABELS), "--judge", judge,
+                                     "--labels-file", str(LABELS / "expected_answers.json")])
     with pytest.raises(SystemExit) as caught:
         judge_eval.main()
     return str(caught.value.code)
@@ -183,4 +207,17 @@ def run_main_with_failing_judge(monkeypatch, exc, judge):
 
 def test_main_turns_an_openai_connection_error_into_one_line(monkeypatch):
     exc = openai.APIConnectionError(request=httpx.Request("POST", "https://example.invalid"))
-    assert "cannot reach the host of judge 'gpt-5-mini'" in run_main_with_failing_judge(monkeypatch, exc, "gpt-5-mini")
+    assert "cannot reach the host of judge 'gpt'" in run_main_with_failing_judge(monkeypatch, exc, "gpt")
+
+
+def test_export_answers_from_a_folder_without_finished_answers_writes_nothing(tmp_path):
+    key = tmp_path / "labels" / "expected_answers.json"
+    with pytest.raises(SystemExit, match="no judgeable answers"):
+        judge_eval.export_answers(tmp_path / "full_run", 30, key, TASKS)
+    assert not key.parent.exists() and not (tmp_path / "full_run" / "agent_answers.json").exists()
+
+
+def test_show_validation_without_an_answer_key_says_how_to_make_one(tmp_path):
+    shutil.copy(LABELS / "agent_answers.json", tmp_path / "agent_answers.json")
+    with pytest.raises(SystemExit, match="--export-answers"):
+        judge_eval.show_validation(fixture_judge(), tmp_path, tmp_path / "missing" / "expected_answers.json")

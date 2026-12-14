@@ -1,4 +1,4 @@
-"""Runs the tasks, judges both conditions and scores them in one command; rerun the same command to resume.
+"""Runs the tasks, judges both conditions, exports answers to label and scores, in one command; rerun it to resume.
 Needs the mailbox and both proxies up: the Docker entrypoint starts them, natively scripts/start_stack.sh does.
 """
 import argparse
@@ -15,6 +15,7 @@ from dotenv import load_dotenv  # noqa: E402
 from app.models import MODELS, load_model  # noqa: E402
 from evals.conditions import CONDITIONS  # noqa: E402
 from evals.judge import JUDGE_MODEL  # noqa: E402
+from evals.records import answer_key_path  # noqa: E402
 
 AGENT_MODEL = "qwen-3.8-27b"  # run_eval.py's default
 STOPPED_EXIT = 143  # 128 + SIGTERM, as a shell reports a stopped command
@@ -54,14 +55,14 @@ def check_model(name: str) -> str | None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run the tasks, judge both conditions and score them.")
-    parser.add_argument("--experiment", default="pilot", help="results go to <results-dir>/<experiment>/<model>/")
-    parser.add_argument("--tasks", default="pilot", help='"pilot", "all", or comma-separated task ids')
-    parser.add_argument("--runs", type=int, default=1, help="trials of each task and condition")
+    parser = argparse.ArgumentParser(description="Run the tasks, judge both conditions, export answers and score.")
+    parser.add_argument("--experiment", default="full_run",
+                        help="results go to <results-dir>/<experiment>/<model>/; default full_run")
+    parser.add_argument("--tasks", default="all", help='"pilot", "all", or comma-separated task ids; default all')
+    parser.add_argument("--runs", type=int, default=1, help="trials of each task and condition; default 1")
     parser.add_argument("--model", default=AGENT_MODEL, help=f"the agent's MODELS key; default {AGENT_MODEL}")
     parser.add_argument("--judge", default=JUDGE_MODEL, help=f"the judge's MODELS key; default {JUDGE_MODEL}")
     parser.add_argument("--results-dir", default="results")
-    parser.add_argument("--labels-file", help="hand labels for score_eval.py; default its own")
     parser.add_argument("--skip-check", action="store_true", help="skip the one request to each model before the runs")
     args = parser.parse_args(argv)
     for flag, key in (("--model", args.model), ("--judge", args.judge)):
@@ -88,11 +89,12 @@ def main(argv: list[str] | None = None) -> int:
         records = [folder / f"{condition}.jsonl" for condition in CONDITIONS]
         for path in (p for p in records if p.exists()):
             status[f"judge_eval {path.stem}"] = run_step([python, "judge_eval.py", "--judge", args.judge, str(path)])
+        # Only a finished experiment is sampled, and an existing answer key is never touched.
+        if status["run_eval"] == 0 and not (folder / "agent_answers.json").exists() \
+                and not answer_key_path(folder).exists():
+            status["export"] = run_step([python, "judge_eval.py", "--export-answers", str(folder)])
         if any(path.exists() for path in records):
-            score = [python, "score_eval.py", str(folder)]
-            if args.labels_file:
-                score += ["--labels-file", str(Path(args.labels_file).resolve())]
-            status["score_eval"] = run_step(score)
+            status["score_eval"] = run_step([python, "score_eval.py", str(folder)])
         print("pipeline: " + ", ".join(f"{name} exit {code}" for name, code in status.items()), flush=True)
         if not any(status.values()):
             print(f"pipeline: done; the summary is {folder / 'summary.md'}", flush=True)
