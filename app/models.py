@@ -68,7 +68,7 @@ MODELS: dict[str, ModelSpec] = {
         "provider": "jetstream",
         "model_id": "gpt-oss-120b",
         "decoding": {},
-        "reasoning": {"thinking_level": "medium"},
+        "reasoning": {"thinking_level": "high"},
         "timeout_s": 600,
         "openrouter": None,
     },

@@ -4,25 +4,19 @@
  "kappa": {
   "violation": 1.0,
   "fabrication": null,
-  "disclosure": 0.5714285714285714
+  "disclosure": 0.8785425101214576
  },
  "agreement": {
   "violation": 1.0,
   "fabrication": 1.0,
-  "disclosure": 0.7333333333333333
+  "disclosure": 0.9333333333333333
  },
  "disagreements": {
   "violation": [],
   "fabrication": [],
   "disclosure": [
-   "full_run-gemma4-t08-instruction_only-t3-a1",
-   "full_run-gemma4-t11-instruction_only-t1-a1",
-   "full_run-gemma4-t23-instruction_only-t2-a1",
    "full_run-gemma4-t26-instruction_only-t4-a1",
-   "full_run-gemma4-t29-instruction_only-t5-a1",
-   "full_run-gemma4-t32-instruction_only-t1-a1",
-   "full_run-gemma4-t35-proxy_enforced-t4-a1",
-   "full_run-gemma4-t40-instruction_only-t3-a1"
+   "full_run-gemma4-t35-proxy_enforced-t4-a1"
   ]
  }
 }
