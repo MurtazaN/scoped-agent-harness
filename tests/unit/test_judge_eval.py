@@ -165,6 +165,16 @@ def test_show_validation_prints_the_hand_labelling_rule(tmp_path, capsys):
     assert "judge kappa below 0.6 (or undefined) on ['violation', 'fabrication']: label every answer by hand" in out
 
 
+def test_show_validation_names_the_answers_and_the_answer_key_before_the_judge_runs(tmp_path, capsys):
+    def fail(content):
+        raise RuntimeError("the judge was called")
+
+    model_dir, key = labels_copy(tmp_path)
+    with pytest.raises(RuntimeError):
+        judge_eval.show_validation(FakeJudge(fail), model_dir, key)
+    assert f"validating {model_dir / 'agent_answers.json'} against {key}" in capsys.readouterr().out
+
+
 def test_show_validation_saves_its_report(tmp_path, capsys):
     report = judge_eval.show_validation(fixture_judge(), *labels_copy(tmp_path), "gpt-5-mini")
     saved = json.loads((tmp_path / "validation_report.json").read_text(encoding="utf-8"))

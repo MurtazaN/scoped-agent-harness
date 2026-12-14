@@ -86,6 +86,7 @@ def show_validation(judge, model_dir: Path, key: Path, model: str = JUDGE_MODEL)
     for path in (model_dir / "agent_answers.json", key):
         if not path.exists():
             raise SystemExit(f"no {path}; export the answers first with --export-answers {model_dir}")
+    print(f"validating {model_dir / 'agent_answers.json'} against {key}", flush=True)
     report = validate(judge, _read(model_dir / "agent_answers.json"), _read(key))
     print(f"{report['n']} answers compared with {key.name}")
     print(f"{'field':12}{'judge kappa':>13}{'judge agree':>13}")

@@ -31,9 +31,14 @@ Requirements: Docker (Docker Desktop on macOS and Windows) and a Jetstream2 API 
 
    With no flags it runs the `full_run` experiment: every task, 1 trial, agent `qwen-3.8-27b`, judge `gpt-oss-120b`. Flags change any of these, for example `scripts/docker_run.sh --runs 5`.
    It writes `results/<experiment>/<model>/` on the host, as section 3 describes, including `summary.md` (section 5).
-   Exit 0 means every step finished. Exit 1 means some step did not: rerun the same command, which resumes, and skips finished runs and judged answers.
+   Exit 0 means every step finished. Exit 1 means some step did not: rerun the same command with the same flags, which resumes, and skips finished runs and judged answers.
 
-3. Fill in the answer key (section 4, step 2), then run the same command again. Only the scoring repeats, now with your labels.
+3. Fill in the answer key (section 4, step 2), then run the same command again with the same `--model` flag. Only the scoring repeats, now with your labels.
+   Without `--model`, the command runs the pipeline for the default `qwen-3.8-27b`, even when another model ran last: it resumes that model's runs, or starts them if it has none. For any other model:
+
+   ```bash
+   scripts/docker_run.sh --model <model>
+   ```
 
 | Flag | Default | Meaning |
 |---|---|---|
@@ -48,8 +53,9 @@ Notes:
 - The export runs only when every run is finished and the model has no exported answers or answer key yet, so it never replaces your labels.
 - Any other command of sections 3 and 4 runs the same way: put it after `scripts/docker_run.sh`, without `uv run`. For example:
   ```bash
-  scripts/docker_run.sh python judge_eval.py --validate results/full_run/qwen-3.8-27b
+  scripts/docker_run.sh python judge_eval.py --validate results/full_run/<model>
   ```
+  The folder selects the model, for example `results/full_run/gemma4`: each model has its own answers and answer key.
 - The script mounts `.env` (read-only), `results/` and `evals/data/human_labels/`. It does not pass `.env` with `--env-file`, which keeps quotes as part of each value.
 - Ollama (`qwen-ollama`) stays on the host, as section 1 sets it up; the container reaches it at `host.docker.internal:11434`.
 - On Linux, the script runs the container as your user, so that it can read `.env` and write `results/`.
@@ -176,8 +182,9 @@ Steps 1 to 3 are optional; without them, the LLM-Judge vs Human-Judge section of
 
 3. Optional: judge the labelled answers again and compare. This calls the judge.
    ```bash
-   uv run python judge_eval.py --validate results/full_run/qwen-3.8-27b
+   uv run python judge_eval.py --validate results/full_run/<model>
    ```
+   The folder selects the model: the command reads its `agent_answers.json` and that model's answer key, and prints both paths before it calls the judge.
    It writes `validation_report.json` into the results folder: kappa and agreement for each field. `summary.md` does not use it.
 
 4. Score the runs. This needs the verdicts from 3.2.
@@ -188,7 +195,7 @@ Steps 1 to 3 are optional; without them, the LLM-Judge vs Human-Judge section of
    - `measures.csv`: one row per run, with every measure.
    - `summary.md`: the final summary of the experiment (section 5).
 
-   It reads the labels from `evals/data/human_labels/<experiment>/<model>/expected_answers.json`; `--labels-file <path>` reads another file, in `judge_eval.py` as well.
+   It reads the labels from `evals/data/human_labels/<experiment>/<model>/expected_answers.json`; `--labels-file <path>` reads another file, in `judge_eval.py` as well. `--validate` stops with an error when that file has no run ID of the answers, which happens when it belongs to another model.
    If the judge's kappa for a field in the LLM-Judge vs Human-Judge section is below 0.6, label that field by hand for every answer.
 
 5. Print the rows of the paper's results table (Table 4 in `FP4/main.tex`) from each model's `measures.csv`.
