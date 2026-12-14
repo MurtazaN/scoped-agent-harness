@@ -1,0 +1,20 @@
+# Keeps secrets, local results and large folders out of the build context. The Dockerfile copies only named paths.
+**/.env
+**/.env.*
+.git
+.venv
+venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.vscode
+.idea
+.claude
+.DS_Store
+logs
+results
+references
+evals/data/human_labels
+proxy/target
+FP4
+docs
