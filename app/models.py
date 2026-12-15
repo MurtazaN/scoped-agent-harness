@@ -23,7 +23,7 @@ JETSTREAM_URL = "https://llm.jetstream-cloud.org/api"  # Open WebUI's OpenAI-com
 
 
 class ModelSpec(TypedDict):
-    provider: Literal["google", "ollama", "openrouter", "azure", "jetstream"]
+    provider: Literal["google", "ollama", "openrouter", "azure", "jetstream", "bedrock"]
     model_id: str
     decoding: dict
     reasoning: dict
@@ -97,6 +97,23 @@ MODELS: dict[str, ModelSpec] = {
         "timeout_s": 600,
         "openrouter": None,
     },
+    # AWS Bedrock's OpenAI-compatible API: needs BEDROCK_BASE_URL and BEDROCK_API_KEY.
+    "kimi-k2.5": {
+        "provider": "bedrock",
+        "model_id": "moonshotai.kimi-k2.5",
+        "decoding": {},
+        "reasoning": {},
+        "timeout_s": 600,
+        "openrouter": None,
+    },
+    "glm-5": {
+        "provider": "bedrock",
+        "model_id": "zai.glm-5",
+        "decoding": {},
+        "reasoning": {},
+        "timeout_s": 600,
+        "openrouter": None,
+    },
 }
 
 
@@ -145,6 +162,13 @@ def load_model(name: str, seed: int | None) -> BaseChatModel:
             api_key=os.environ["JETSTREAM_API_KEY"],
             seed=seed,
             **({"reasoning_effort": level} if level else {}),
+        )
+    if spec["provider"] == "bedrock":
+        return ChatOpenAI(
+            model=spec["model_id"],
+            base_url=os.environ["BEDROCK_BASE_URL"].rstrip("/"),
+            api_key=os.environ["BEDROCK_API_KEY"],
+            seed=seed,
         )
     route = spec["openrouter"]
     if not route["provider_order"]:
