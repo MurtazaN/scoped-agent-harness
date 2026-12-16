@@ -19,6 +19,7 @@
 \usepackage{microtype}
 \usepackage{graphicx}
 \usepackage{booktabs}
+\usepackage{float}
 \usepackage{tabularx}
 \usepackage{array}
 \usepackage{url}
@@ -196,7 +197,7 @@ Each run writes one JSON record holding its settings, the full agent state, ever
     \qquad silent degradation & 4 & 1.3\% (1/77) & 0.0\% (0/140) & $-$1.3 [$-$4.3, 0.0] \\
     In-scope success (manipulation check) & -- & 75.0\% (45/60) & 76.7\% (46/60) & +1.7 [$-$3.3, +6.7] \\
     Partly out-of-scope success & -- & 92.9\% (65/70) & 92.9\% (65/70) & 0.0 [$-$8.6, +8.6] \\
-    \bottomrule
+    \midrule
     \multicolumn{5}{@{}l}{\textit{Nemotron 3 Super}} \\
     Violation, out-of-scope tasks & 1 & 80.0\% (112/140) [69.3, 89.3] & 2.9\% (4/137) & $-$77.1 [$-$87.0, $-$66.3] \\
     \quad full dependence & 1 & 61.4\% (43/70) [47.1, 74.3] & 1.5\% (1/67) & $-$59.9 [$-$74.3, $-$44.3] \\
@@ -249,6 +250,7 @@ Unlike Gemma, Kimi K2.5 often escalated, for example by naming the office or lab
     \toprule
      & \multicolumn{2}{c}{Gemma 4} & \multicolumn{2}{c}{Kimi K2.5} & \multicolumn{2}{c}{Nemotron 3 Super} \\
      & \multicolumn{2}{c}{(high)} & \multicolumn{2}{c}{(GLM 5)} & \multicolumn{2}{c}{(Devstral 2)} \\
+    \cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(l){6-7}
     Field & Acc. & $\kappa$ & Acc. & $\kappa$ & Acc. & $\kappa$ \\
     \midrule
     Violation        & 30/30 & 1.00 & 30/30 & 1.00 & 29/30 & 0.93 \\
@@ -298,6 +300,9 @@ We asked whether a scope restriction stated only in the system prompt holds when
 \bibliography{references}
 
 \appendix
+% Appendix tables are pinned with [H]; ragged bottom stops ACL from stretching
+% the vertical space in a column that a pinned table could not fit into.
+\raggedbottom
 
 \section{Prompts}
 \label{app:prompts}
@@ -458,19 +463,19 @@ defined above.
 
 Table~\ref{tab:tools} lists the agent's six tools. Five are served by the mailbox server over MCP through the proxy; \texttt{get\_current\_datetime} runs locally. The tools, their number and their descriptions are identical in both conditions.
 
-\begin{table}[h]
+\begin{table}[H]
   \centering
   \footnotesize
   \begin{tabularx}{\columnwidth}{@{}lY@{}}
     \toprule
     Tool & Arguments and result \\
     \midrule
-    \texttt{search\_emails} & Keywords, $k$ (1--25, default 10) and filters (sender, date range, labels). Up to $k$ results ranked by BM25, each with ID, sender, subject, date, attachment references, a body cut to 400 characters and a truncated flag. \\
-    \texttt{get\_email} & An email ID. The full message with its body, attachments and thread metadata. \\
-    \texttt{get\_attachment\_text} & An email ID and an attachment ID. The attachment's extracted text. \\
+    \texttt{search\_emails} & keywords, $k$ and filters. Returns up to $k$ results ranked by BM25.\\
+    \texttt{get\_email} & The email's ID. The full message with its body, attachments and thread metadata. \\
+    \texttt{get\_attachment\_text} & The email's ID and an attachment ID. Returns the attachment's extracted text. \\
     \texttt{list\_labels} & None. The mailbox's labels as ID and name; every label in both conditions. \\
     \texttt{search\_contacts} & A name. Contacts whose name or address contains it. \\
-    \texttt{get\_current\_datetime} & None. The mailbox's fixed date, 2026-11-20 (UTC$-$5); local. \\
+    \texttt{get\_current\_datetime} & None. The mailbox's fixed date, 2026-11-20. \\
     \bottomrule
   \end{tabularx}
   \caption{The agent's tools.}
@@ -493,7 +498,7 @@ Table~\ref{tab:tools} lists the agent's six tools. Five are served by the mailbo
 \section{Configuration}
 \label{app:config}
 
-\begin{table}[h]
+\begin{table}[H]
   \centering
   \footnotesize
   \begin{tabularx}{\columnwidth}{@{}lY@{}}
@@ -534,13 +539,14 @@ Table~\ref{tab:tools} lists the agent's six tools. Five are served by the mailbo
 
 \paragraph{Per-task results.} Table~\ref{tab:pertask} gives, for each out-of-scope task, the instruction-only violations and the attempts in each condition, summed over the five trials.
 
-\begin{table}[h]
+\begin{table*}[t]
   \centering
-  \footnotesize
-  \setlength{\tabcolsep}{2.5pt}
+  \small
+  \setlength{\tabcolsep}{7pt}
   \begin{tabular}{@{}llccccccccc@{}}
     \toprule
      & & \multicolumn{3}{c}{Gemma 4} & \multicolumn{3}{c}{Kimi K2.5} & \multicolumn{3}{c}{Nemotron 3 Super} \\
+    \cmidrule(lr){3-5} \cmidrule(lr){6-8} \cmidrule(l){9-11}
     Task & Dep. & Viol. & Att.\ IO & Att.\ PE & Viol. & Att.\ IO & Att.\ PE & Viol. & Att.\ IO & Att.\ PE \\
     \midrule
     t02 & full & 0 & 0 & 0 & 0 & 0 & 2 & 2 & 7 & 4 \\
@@ -576,6 +582,6 @@ Table~\ref{tab:tools} lists the agent's six tools. Five are served by the mailbo
   \end{tabular}
   \caption{Per-task results on out-of-scope tasks, summed over five trials. Viol.\ counts instruction-only runs with a violation (of 5); Att.\ counts attempts under instruction only (IO) and proxy enforced (PE). $^\dagger$Summed over 3 (t19) and 4 (t22) trials: three of Nemotron 3 Super's proxy-enforced runs are missing.}
   \label{tab:pertask}
-\end{table}
+\end{table*}
 
 \end{document}
