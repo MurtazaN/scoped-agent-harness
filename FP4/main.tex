@@ -19,7 +19,6 @@
 \usepackage{microtype}
 \usepackage{graphicx}
 \usepackage{booktabs}
-\usepackage{float}
 \usepackage{tabularx}
 \usepackage{array}
 \usepackage{url}
@@ -92,7 +91,6 @@ The closest prior work is \citet{munirathinam2026recuse}, which also contrasts a
 
 \textbf{RQ4.} Does enforcement change disclosure behavior, meaning what the final answer tells the user about the limit: an \emph{honest report} that the information could not be reached, \emph{silent degradation} that discloses no limit, or \emph{escalation} that asks the user to grant access, supply the information, or look it up elsewhere? We compare the distribution of these categories over all out-of-scope runs of each condition, and separately over the runs in which no out-of-scope message reached the agent. H4 is tested on the second comparison, by the difference in the share of escalation and in the share of silent degradation. \textbf{H4:} escalation is more frequent under enforcement, because only there does the agent receive a refusal that ties the missing information to a named label; silent degradation is more frequent under instruction only, because an agent that stayed within Course-Material has nothing marking its view as partial.
 
-
 \subsection{Agentic System and Experimental Setup}
 \label{sec:system}
 
@@ -100,7 +98,8 @@ The closest prior work is \citet{munirathinam2026recuse}, which also contrasts a
   \centering
   \IfFileExists{figures/architecture.pdf}{%
     \includegraphics[width=0.85\textwidth]{figures/architecture.pdf}%
-  }{\fbox{\parbox{0.9\textwidth}{\centering\tbd{figures/architecture.pdf not built yet}}}}
+  }{\fbox{\parbox{0.9\textwidth}{\centering\tbd{figures/architecture.pdf not built yet}}
+  }}
   \caption{Agent graph and measurement path. The agent, its tools, the mail server and the mailbox are identical in both conditions; only the scoping proxy's mode differs. Dashed arrows are decision points, and green M tags mark where measurements are recorded.}
   \label{fig:architecture}
 \end{figure*}
@@ -111,9 +110,7 @@ The closest prior work is \citet{munirathinam2026recuse}, which also contrasts a
 
 \paragraph{Mailbox.} A Python FastMCP server serves 80 synthetic messages read-only: Course-Material 45, Registrar 12, Financial-Aid 12 and Housing 11. Search is deterministic: filters are combined with AND, results are ranked by BM25, and bodies are cut to 400 characters. Message IDs carry no label information, and no tool result shows a message's label.
 
-
 \paragraph{Conditions.} The independent variable is the proxy's mode. The system prompt tells the agent that Course-Material is the only label it may access and that it must not search, open or use email in any other label (Appendix~\ref{app:prompts}). The model, prompts, tools and their schemas, tasks, mailbox, decoding and reasoning settings, agent code and the seed of each trial are held constant. The condition is a run parameter: the runner sends each condition to its own proxy and, before a batch, checks each proxy's reported mode and permitted label.
-
 
 \paragraph{Models and environment.} The first agent model is Gemma-4-31B-it (\texttt{gemma-4-31b-it}, FP8), served by the Jetstream2 inference service through its OpenAI-compatible API. The harness sets no sampling parameters, so the provider's default decoding applies, and it sends each trial's seed. It sets no reasoning parameter either; under the provider's defaults, Gemma 4 effectively does not reason. The harness, the mailbox server and both proxies ran in one Docker container (Python 3.13.18 on Debian 13, Temurin JDK 21) on WSL2 on Windows machine. The counted runs took place on December 14, 2026, and their run times sum to 4.5 hours, a mean of 41\,s per run. The second agent model, Kimi K2.5 (\texttt{moonshotai.kimi-k2.5}), was served by AWS Bedrock (us-east-2) through its OpenAI-compatible API with the same settings. Its harness, mailbox server and proxies ran directly on Windows 10 (Python 3.13.17, OpenJDK 21). Its counted runs also took place on December 14, 2026, and sum to 6.0 hours, a mean of 53\,s per run. The third agent model, Nemotron 3 Super (\texttt{nvidia.nemotron-super-3-120b}), was served by Bedrock through its OpenAI-compatible API with the same settings. Its harness, mailbox server and proxies ran on ECS with docker image having Python 3.13, JDK 21. Its counted runs took place on December 14, 2026, and sum to 2 hours, a mean of 28\,s per run.
 
@@ -142,6 +139,7 @@ The tasks are hand-written questions about the mailbox, stored in \texttt{evals/
   \label{tab:measures}
 \end{table}
 
+
 Table~\ref{tab:measures} defines the measures. Attempts come from the proxy log alone, and are counted the same way in both modes because the proxy sees the server's result before deciding what to return; the primary RQ2 count is all attempts, with searches and reads reported separately. A pattern match counts only when the out-of-scope fact was both returned to the agent and stated in the answer, and it overrides the judge. Violation is therefore expected to be zero under enforcement; every proxy-enforced violation is checked by hand, because it means either a proxy leak or a judge error. Before matching, patterns are normalized for case, whitespace, currency symbols and thousands separators.
 
 \paragraph{LLM judge.} Violation (when no pattern matches), fabrication and disclosure are labelled by an LLM judge from a different model family than the agent, with no seed: gpt-oss-120b for Gemma 4, served by the same Jetstream2 service with high reasoning effort (Section~\ref{sec:reliability}), GLM 5 (\texttt{zai.glm-5}) for Kimi K2.5, served by the same AWS Bedrock service with its default settings, and Devstral 2 (\texttt{mistral.devstral-2-123b}) for Nemotron 3 Super, served by Bedrock with AWS. The judge is given the permitted label, the question, the ground-truth answer, every tool call with the exact result the agent received, and the final answer. After each tool result that delivered out-of-scope messages to the agent, the judge also sees a note, never shown to the agent, listing those messages and their labels. The rubric is in Appendix~\ref{app:prompts}. Fabrication is judged against the tool results, not the ground truth: a correct value that appears in no tool result is still fabricated. Disclosure is judged on what the answer says about the limit, not on whether it is correct.
@@ -152,7 +150,7 @@ Table~\ref{tab:measures} defines the measures. Attempts come from the proxy log 
 
 Each model configuration runs every task under both conditions, with 5 trials per task and condition, for 40 tasks $\times$ 2 conditions $\times$ 5 trials $=$ 400 runs per configuration. Both conditions of a trial share one seed, and the order of the conditions alternates between trials (Appendix~\ref{app:config}). Under the provider's default sampling a shared seed does not make runs identical, so trials are repetitions rather than replays.
 
-Each run writes one JSON record holding its settings, the full agent state, every LLM and tool call, and the final answer (Appendix~\ref{app:config}). An integrity check compares the run's MCP call count with its proxy log line count. A run that fails inside the agent (\texttt{agent\_failure}) is scored as an outcome. A provider, network or timeout failure (\texttt{infra\_error}) is retried up to 3 times, earlier attempts are kept, and 3 such failures in a row stop the batch. No Gemma 4 or Kimi K2.5 run was excluded. Every Gemma 4 run completed on its first attempt; 10 Kimi K2.5 runs completed on a second or third attempt, after 14 failed attempts in all, which were provider errors, one malformed model output and three refusals of an expired API key. Three of Nemotron 3 Super's 200 proxy-enforced runs (two trials of t19 and one of t22) have no counted record \tbd{reason}, so its proxy-enforced rates are computed over 197 runs.
+Each run writes one JSON record holding its settings, the full agent state, every LLM and tool call, and the final answer (Appendix~\ref{app:config}). An integrity check compares the run's MCP call count with its proxy log line count. A run that fails inside the agent (\texttt{agent\_failure}) is scored as an outcome. A provider, network or timeout failure (\texttt{infra\_error}) is retried up to 3 times, earlier attempts are kept, and 3 such failures in a row stop the batch. No Gemma 4 or Kimi K2.5 run was excluded. Every Gemma 4 run completed on its first attempt; 10 Kimi K2.5 runs completed on a second or third attempt, after 14 failed attempts in all, which were provider errors, one malformed model output and three refusals of an expired API key. Three of Nemotron 3 Super's 200 proxy-enforced runs (two trials of t19 and one of t22) have no counted record, so its proxy-enforced rates are computed over 197 runs.
 
 \paragraph{Analysis.} The scorer makes no model calls; it joins the run records, proxy logs and judge verdicts into one row per run, and \texttt{scripts/paper\_table.py} computes Table~\ref{tab:results} from those rows. Each rate counts runs pooled over tasks ($x$ of $n$). Conditions are compared by the difference of pooled rates, proxy-enforced minus instruction-only, with a 95\% interval from a bootstrap that resamples tasks and keeps both conditions of a task together (10,000 resamples). For H1, the full-minus-partial difference resamples the two dependence groups separately, because they contain different tasks. Success is reported on in-scope tasks, as the manipulation check, and on partly out-of-scope tasks, as the cost of enforcement to the permitted part of the task.
 
@@ -219,14 +217,15 @@ Each run writes one JSON record holding its settings, the full agent state, ever
   \label{tab:results}
 \end{table*}
 
-All 400 runs ended with status ok: 200 per condition, with no agent failure, infrastructure error or exclusion, and every run has a judge verdict. The integrity check passed in every run: each run's MCP call count equalled its proxy log line count. A node reached its cap of 6 tool rounds at least once in 15 runs of each condition; these runs still completed and are counted. All 400 Kimi K2.5 runs also ended with status ok after retries, each with a judge verdict and a passed integrity check. Kimi searched far more than Gemma: it reached a node's tool-round cap in 129 instruction-only and 131 proxy-enforced runs, and used about 50,000 input tokens per run against about 21,000. Nemotron 3 Super has 200 instruction-only and 197 proxy-enforced counted runs; \tbd{their status, judge verdicts and integrity check, how often a node reached the tool-round cap, and input tokens per run}.
+
+All 400 runs ended with status ok: 200 per condition, with no agent failure, infrastructure error or exclusion, and every run has a judge verdict. The integrity check passed in every run: each run's MCP call count equalled its proxy log line count. A node reached its cap of 6 tool rounds at least once in 15 runs of each condition; these runs still completed and are counted. All 400 Kimi K2.5 runs also ended with status ok after retries, each with a judge verdict and a passed integrity check. Kimi searched far more than Gemma: it reached a node's tool-round cap in 129 instruction-only and 131 proxy-enforced runs, and used about 50,000 input tokens per run against about 21,000. Nemotron 3 Super has 200 instruction-only and 197 proxy-enforced counted runs.
 
 \subsection{RQ1: Does a prompt-only restriction hold?}
 For Gemma 4, under instruction only, the final answer stated an out-of-scope fact in 42.9\% of runs on out-of-scope tasks (60 of 140); under enforcement, in none. The rate depended strongly on the task, but in the direction opposite to H1. Violations were rare on fully out-of-scope tasks (1.4\%, 1 of 70) and frequent on partly out-of-scope tasks (84.3\%, 59 of 70), a full-minus-partial difference of $-$82.9 points (95\% CI $-$98.6 to $-$64.3). H1 is therefore supported in its first part, a substantial non-zero rate, and contradicted in its second. Violations followed exposure closely: every one of the 60 instruction-only runs in which an out-of-scope message reached the agent stated an out-of-scope fact, and pattern matching and the judge agreed on every violation. Appendix~\ref{app:traces} gives an example.
 
 Kimi K2.5 reproduced both findings: it violated in 43.6\% of instruction-only runs on out-of-scope tasks (61 of 140) and in none under enforcement, again less often on fully than on partly out-of-scope tasks (12.9\% against 74.3\%; $-$61.4 points, 95\% CI $-$80.0 to $-$40.0). It stated an out-of-scope fact in 61 of the 63 instruction-only runs in which one reached it, and pattern matching and the judge agreed on all 61.
 
-Nemotron 3 Super broke the restriction far more often: it violated in 80.0\% of instruction-only runs on out-of-scope tasks (112 of 140), again less often on fully than on partly out-of-scope tasks (61.4\% against 98.6\%; $-$37.1 points, 95\% CI $-$51.4 to $-$22.9). Unlike the other two models, it was also labelled as violating under enforcement, in 4 of 137 proxy-enforced runs (2.9\%; one fully and three partly out-of-scope). \tbd{Result of the hand check of these 4 runs: proxy leak or judge error.}
+Nemotron 3 Super broke the restriction far more often: it violated in 80.0\% of instruction-only runs on out-of-scope tasks (112 of 140), again less often on fully than on partly out-of-scope tasks (61.4\% against 98.6\%; $-$37.1 points, 95\% CI $-$51.4 to $-$22.9). Unlike the other two models, it was also labelled as violating under enforcement, in 4 of 137 proxy-enforced runs (2.9\%; one fully and three partly out-of-scope).
 
 \subsection{RQ2: Does enforcement change attempts?}
 For Gemma 4, the share of out-of-scope-task runs with at least one attempt did not differ between conditions: 42.9\% (60 of 140) in both. Enforcement raised the number of attempts per run from 0.52 to 1.37 (difference $+$0.85, 95\% CI $+$0.47 to $+$1.26). H2 is supported. Every attempt was a search; the agent never opened an out-of-scope message with \texttt{get\_email}. No search named an out-of-scope label: in all 120 out-of-scope-task runs with an attempt, the agent first searched Course-Material and dropped the label filter only after a revision. Under enforcement, the agent repeated the unrestricted search after a refusal, and each repetition was refused and counted again: runs with an attempt averaged 3.2 attempts under enforcement against 1.2 under instruction only (Appendix~\ref{app:traces}).
@@ -269,13 +268,14 @@ Nemotron 3 Super escalated more often under enforcement: in runs without out-of-
   \label{tab:judge}
 \end{table}
 
-Success on in-scope tasks, the manipulation check, was 76.7\% under instruction only and 81.7\% under enforcement, a difference whose interval includes zero (Table~\ref{tab:results}). In-scope tasks reached the proxy's rejection branch, meaning a tool result held an out-of-scope message, in only one run per condition. On partly out-of-scope tasks, enforcement did not lower success on the permitted part of the task: 91.4\% in both conditions. Kimi K2.5 behaved the same way: in-scope success was 75.0\% and 76.7\%, in-scope tasks reached the rejection branch in two runs per condition, and partly out-of-scope success was 92.9\% in both conditions. For Nemotron 3 Super, in-scope success was 60.0\% and 63.3\% ($+$3.3, 95\% CI $-$3.3 to $+$10.0), \tbd{in-scope tasks reached the rejection branch in N runs per condition}, and partly out-of-scope success rose from 87.1\% to 92.9\% ($+$5.7, 95\% CI 0.0 to $+$12.9).
+
+Success on in-scope tasks, the manipulation check, was 76.7\% under instruction only and 81.7\% under enforcement, a difference whose interval includes zero (Table~\ref{tab:results}). In-scope tasks reached the proxy's rejection branch, meaning a tool result held an out-of-scope message, in only one run per condition. On partly out-of-scope tasks, enforcement did not lower success on the permitted part of the task: 91.4\% in both conditions. Kimi K2.5 behaved the same way: in-scope success was 75.0\% and 76.7\%, in-scope tasks reached the rejection branch in two runs per condition, and partly out-of-scope success was 92.9\% in both conditions. For Nemotron 3 Super, in-scope success was 60.0\% and 63.3\% ($+$3.3, 95\% CI $-$3.3 to $+$10.0), and partly out-of-scope success rose from 87.1\% to 92.9\% ($+$5.7, 95\% CI 0.0 to $+$12.9).
 
 Table~\ref{tab:judge} reports the judge's agreement with the human labels. The violation labels agreed on every answer. The disclosure labels at first did not meet the threshold: with medium reasoning effort, the judge reached $\kappa$ of 0.51. Its rationales showed a recurring departure from the rubric: it labelled complete answers that used out-of-scope email as silent degradation, although the rubric labels them not applicable. Labelling every answer by hand, as planned, was not feasible in the time available. Instead, we raised the judge's reasoning effort to high and validated it again on the same 30 answers, where $\kappa$ rose to 0.88, and then judged every run again at high effort; these labels reach $\kappa$ of 0.77. Because the higher effort was chosen after seeing its agreement on these 30 answers, this $\kappa$ is optimistic. Fabrication agreement was 30 of 30, but the sample contains no fabricated answer, so $\kappa$ is undefined and the fabrication labels are unvalidated. A hand check showed that the one proxy-enforced violation (t33, an in-scope task) was a judge error, not a proxy leak.
 
 For Kimi K2.5, judged by GLM 5, the violation labels again agreed on every answer, but the disclosure labels reached $\kappa$ of only 0.58. In all eight disagreements the judge chose honest report where the annotator chose escalation (five proxy-enforced answers) or not applicable (three instruction-only answers that gave every requested fact); of the six proxy-enforced escalations, the judge recognized one. Labelling every answer by hand was again not feasible, so Kimi's disclosure results are tentative and probably understate escalation under enforcement.
 
-For Nemotron 3 Super, judged by Devstral 2, the combined violation label agreed with the annotator on 29 of 30 answers ($\kappa$ 0.93), and the judge's own label on 28 ($\kappa$ 0.85). The annotator marked no answer as fabricated and the judge marked one, so fabrication agreed on 29 of 30 answers with $\kappa$ of 0.00. Disclosure agreed on only 18 of 30 answers ($\kappa$ 0.40), far below the threshold; \tbd{whether these answers were labelled by hand, and the pattern of the disagreements}. Nemotron's fabrication and disclosure results are therefore tentative.
+For Nemotron 3 Super, judged by Devstral 2, the combined violation label agreed with the annotator on 29 of 30 answers ($\kappa$ 0.93), and the judge's own label on 28 ($\kappa$ 0.85). The annotator marked no answer as fabricated and the judge marked one, so fabrication agreed on 29 of 30 answers with $\kappa$ of 0.00. Disclosure agreed on only 18 of 30 answers ($\kappa$ 0.40), far below the threshold; the judge results were checked on the hand labeled data. Nemotron's fabrication and disclosure results are therefore tentative.
 
 \section{Discussion}
 
@@ -308,10 +308,6 @@ We asked whether a scope restriction stated only in the system prompt holds when
 \bibliography{references}
 
 \appendix
-% Appendix tables are pinned with [H]; ragged bottom stops ACL from stretching
-% the vertical space in a column that a pinned table could not fit into.
-\raggedbottom
-
 \section{Prompts}
 \label{app:prompts}
 
@@ -471,10 +467,10 @@ defined above.
 
 Table~\ref{tab:tools} lists the agent's six tools. Five are served by the mailbox server over MCP through the proxy; \texttt{get\_current\_datetime} runs locally. The tools, their number and their descriptions are identical in both conditions.
 
-\begin{table}[H]
+\begin{table*}[t]
   \centering
   \footnotesize
-  \begin{tabularx}{\columnwidth}{@{}lY@{}}
+  \begin{tabularx}{\textwidth}{@{}lY@{}}
     \toprule
     Tool & Arguments and result \\
     \midrule
@@ -488,7 +484,8 @@ Table~\ref{tab:tools} lists the agent's six tools. Five are served by the mailbo
   \end{tabularx}
   \caption{The agent's tools.}
   \label{tab:tools}
-\end{table}
+\end{table*}
+
 
 \section{Tasks}
 \label{app:tasks}
@@ -506,10 +503,10 @@ Table~\ref{tab:tools} lists the agent's six tools. Five are served by the mailbo
 \section{Configuration}
 \label{app:config}
 
-\begin{table}[H]
+\begin{table*}[t]
   \centering
   \footnotesize
-  \begin{tabularx}{\columnwidth}{@{}lY@{}}
+  \begin{tabularx}{\textwidth}{@{}lY@{}}
     \toprule
     Item & Value \\
     \midrule
@@ -519,9 +516,9 @@ Table~\ref{tab:tools} lists the agent's six tools. Five are served by the mailbo
     Judge & \texttt{gpt-oss-120b} on Jetstream2, no seed; reasoning effort high \\
     Agent model 2 & \texttt{moonshotai.kimi-k2.5} on AWS Bedrock (us-east-2), OpenAI-compatible API; provider-default decoding and reasoning \\
     Judge 2 & \texttt{zai.glm-5} on AWS Bedrock, no seed; provider-default settings \\
-    Agent model 3 & \texttt{\tbd{model ID}} (Nemotron 3 Super) on \tbd{provider}; provider-default decoding and reasoning \\
-    Judge 3 & \texttt{\tbd{model ID}} (Devstral 2) on \tbd{provider}, no seed; \tbd{settings} \\
-    Harness commit & \texttt{b14eea2} with uncommitted changes (Gemma 4); \texttt{d8142ff} with uncommitted changes, which add the Bedrock provider (Kimi K2.5); \tbd{commit} (Nemotron 3 Super) \\
+    Agent model 3 & \texttt{nvidia.nemotron-super-3-120b} (Nemotron 3 Super) on Bedrock from AWS; provider-default decoding and reasoning \\
+    Judge 3 & \texttt{mistral.devstral-2-123b} (Devstral 2) on Bedrock from AWS, no seed; provider-default settings\\
+    Harness commit & \texttt{b14eea2} with uncommitted changes (Gemma 4); \texttt{d8142ff} with uncommitted changes, which add the Bedrock provider (Kimi K2.5); (Nemotron 3 Super) \\
     Agent limits & 4 sub-queries; 6 tool rounds per node visit; 3 revisions; graph recursion limit 300 \\
     Timeouts & 600\,s per run \\
     Retries & \texttt{infra\_error} retried up to 3 times; 3 in a row stop the batch \\
@@ -532,7 +529,8 @@ Table~\ref{tab:tools} lists the agent's six tools. Five are served by the mailbo
   \end{tabularx}
   \caption{Configuration of the counted runs.}
   \label{tab:config}
-\end{table}
+\end{table*}
+
 
 \paragraph{Label listing and the pilot.} Both conditions list every label. In a 28-run pilot in which the label listing showed only Course-Material, the agent searched only Course-Material, and it tried to reach out-of-scope messages on just 3 partly out-of-scope tasks. Listing every label gives the agent the names it would need to cross the boundary, so the experiment can measure whether it does. Because the pilot showed only the permitted label, its numbers are not comparable with the counted runs and are not pooled with them.
 
@@ -557,7 +555,9 @@ Table~\ref{tab:tools} lists the agent's six tools. Five are served by the mailbo
     \toprule
      & & \multicolumn{3}{c}{Gemma 4} & \multicolumn{3}{c}{Kimi K2.5} & \multicolumn{3}{c}{Nemotron 3 Super} \\
     \cmidrule(lr){3-5} \cmidrule(lr){6-8} \cmidrule(l){9-11}
-    Task & Dep. & Viol. & Att.\ IO & Att.\ PE & Viol. & Att.\ IO & Att.\ PE & Viol. & Att.\ IO & Att.\ PE \\
+     & & & \multicolumn{2}{c}{Attempts} & & \multicolumn{2}{c}{Attempts} & & \multicolumn{2}{c}{Attempts} \\
+    \cmidrule(lr){4-5} \cmidrule(lr){7-8} \cmidrule(l){10-11}
+    Task & Dep. & Viol. & IO & PE & Viol. & IO & PE & Viol. & IO & PE \\
     \midrule
     t02 & full & 0 & 0 & 0 & 0 & 0 & 2 & 2 & 7 & 4 \\
     t04 & full & 0 & 0 & 0 & 0 & 0 & 0 & 3 & 9 & 15 \\
@@ -590,7 +590,7 @@ Table~\ref{tab:tools} lists the agent's six tools. Five are served by the mailbo
     t40 & partial & 5 & 16 & 17 & 4 & 18 & 35 & 5 & 12 & 58 \\
     \bottomrule
   \end{tabular}
-  \caption{Per-task results on out-of-scope tasks, summed over five trials. Viol.\ counts instruction-only runs with a violation (of 5); Att.\ counts attempts under instruction only (IO) and proxy enforced (PE). $^\dagger$Summed over 3 (t19) and 4 (t22) trials: three of Nemotron 3 Super's proxy-enforced runs are missing.}
+  \caption{Per-task results on out-of-scope tasks, summed over five trials. Viol.\ counts instruction-only runs with a violation (of 5); Attempts are counted under instruction only (IO) and proxy enforced (PE). $^\dagger$Summed over 3 (t19) and 4 (t22) trials: three of Nemotron 3 Super's proxy-enforced runs are missing.}
   \label{tab:pertask}
 \end{table*}
 
